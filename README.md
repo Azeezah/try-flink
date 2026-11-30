@@ -66,7 +66,7 @@ View Kafka's web dashboard: http://localhost:8080/overview
 
 View FakeDB's metrics: http://localhost:8090/metrics
 
-View the six read-only observability dashboards: http://localhost:5000/dashboards. They sample only the selected dashboard while its browser tab is visible, at five-second intervals, and retain chart history in that browser tab. They add no monitoring containers or time-series database. If the stack was already running when this port mapping was added, run `docker compose up -d` once to expose Redpanda metrics on the local-only dashboard port.
+View the six read-only observability dashboards: http://localhost:5000/dashboards. They sample only the selected dashboard while its browser tab is visible, up to 10 times per second, and keep 30 seconds of high-resolution browser chart history. They add no monitoring containers or time-series database. Flink REST requests can take longer than 100 ms, so actual sampling is best-effort and can be slower. If the stack was already running when this port mapping was added, run `docker compose up -d` once to expose Redpanda metrics on the local-only dashboard port.
 
 The traffic chart is available within the control panel: http://localhost:5000.
 

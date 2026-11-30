@@ -188,13 +188,14 @@
       </div>
     </section>
 
-    <footer>Read-only sampler · Requests only the selected dashboard while this browser tab is visible · Five-second refresh · Browser chart history is bounded to 15 minutes.</footer>
+    <footer>Read-only sampler · Requests only the selected dashboard while this browser tab is visible · Up to 10 samples per second · High-resolution browser chart history is bounded to 30 seconds.</footer>
   </main>
 
   <script>
     const $ = id => document.getElementById(id);
-    const REFRESH_MS = 5000;
-    const HISTORY_LIMIT = 180;
+    const REFRESH_MS = 100;
+    const HISTORY_LIMIT = 300;
+    const HISTORY_WINDOW_MS = 30_000;
     const histories = {kafka: [], flink: [], windowing: [], 'fault-tolerance': [], correctness: []};
     const state = {active: 'application', timer: null, busy: false, watermarkBase: null};
     const colors = ['#527ba2', '#b26767', '#6d9b78', '#9b83bd'];
@@ -219,8 +220,9 @@
       if (!rows?.length) { $(target).innerHTML = `<div class="empty">${escapeHtml(empty)}</div>`; return; }
       $(target).innerHTML = `<table><thead><tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${escapeHtml(cell ?? '—')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     }
-    function appendHistory(name, sample) {
-      histories[name].push({time: Date.now(), ...sample});
+    function appendHistory(name, sample, sampledAt = Date.now()) {
+      histories[name].push({time: sampledAt, ...sample});
+      while (histories[name].length && sampledAt - histories[name][0].time > HISTORY_WINDOW_MS) histories[name].shift();
       if (histories[name].length > HISTORY_LIMIT) histories[name].splice(0, histories[name].length - HISTORY_LIMIT);
     }
     function drawChart(canvasId, legendId, series, options = {}) {
@@ -237,9 +239,13 @@
         const pts = item.values; if (!pts.length) return;
         ctx.beginPath(); ctx.lineWidth = 2; ctx.strokeStyle = item.color || colors[index % colors.length];
         let drawing = false;
+        const times = item.times;
+        const firstTime = times?.[0], lastTime = times?.[times.length - 1];
         pts.forEach((v, i) => {
           if (!Number.isFinite(v)) { drawing = false; return; }
-          const x = left + plotW * (pts.length < 2 ? .5 : i / (pts.length - 1)); const y = top + plotH * (1 - (v - min) / span);
+          const hasTimeRange = times?.length === pts.length && Number.isFinite(firstTime) && Number.isFinite(lastTime) && lastTime > firstTime;
+          const progress = pts.length < 2 ? .5 : hasTimeRange ? (times[i] - firstTime) / (lastTime - firstTime) : i / (pts.length - 1);
+          const x = left + plotW * progress; const y = top + plotH * (1 - (v - min) / span);
           if (drawing) ctx.lineTo(x, y); else ctx.moveTo(x, y);
           drawing = true;
         }); ctx.stroke();
@@ -264,9 +270,9 @@
       text('app-p99', latency.p99 == null ? '—' : `${fmt(latency.p99, 2)} ms`);
       if (latency.sample_count != null) $('app-latency-note').textContent = `Last ${fmt(latency.sample_count)} of ${fmt(latency.window_size)} bounded latency samples; includes configured delay.`;
       drawChart('app-traffic-chart', 'app-traffic-legend', [
-        {label:'Expected', color:colors[3], values:samples.map(s => s.expected)},
-        {label:'Producer attempted', color:colors[1], values:samples.map(s => s.attempted)},
-        {label:'Kafka acknowledged', color:colors[0], values:samples.map(s => s.acked)},
+        {label:'Expected', color:colors[3], values:samples.map(s => s.expected), times:samples.map(s => s.time * 1000)},
+        {label:'Producer attempted', color:colors[1], values:samples.map(s => s.attempted), times:samples.map(s => s.time * 1000)},
+        {label:'Kafka acknowledged', color:colors[0], values:samples.map(s => s.acked), times:samples.map(s => s.time * 1000)},
       ]);
       showFlinkUnavailable(flink);
     }
@@ -281,21 +287,23 @@
       table('kafka-partitions', ['Partition','High watermark','Flink current offset','Pending / lag','Broker committed'], partitions.map(p => [
         p.partition, fmt(p.high_watermark), fmt(p.current_offset), fmt(p.lag), fmt(p.committed_offset),
       ]), broker.available ? 'No partition offsets reported yet.' : 'Redpanda metrics endpoint is not reachable.');
-      const previous = histories.kafka.at(-1);
+      const sampledAt = Date.now(), previous = histories.kafka.at(-1);
+      const elapsed = previous ? Math.max(0.001, (sampledAt - previous.time) / 1000) : null;
       const partitionRates = partitions.map(p => {
         const oldOffset = previous?.offsets?.[p.partition];
-        const rate = p.current_offset != null && oldOffset != null ? Math.max(0, p.current_offset - oldOffset) / (REFRESH_MS / 1000) : null;
+        const rate = p.current_offset != null && oldOffset != null && elapsed != null ? Math.max(0, p.current_offset - oldOffset) / elapsed : null;
         return {partition:String(p.partition), rate};
       });
       appendHistory('kafka', {bytes:broker.broker_ingress_bytes_per_second, records:broker.records_produced_per_second,
-        offsets:Object.fromEntries(partitions.filter(p => p.current_offset != null).map(p => [p.partition, p.current_offset])), partitionRates});
+        offsets:Object.fromEntries(partitions.filter(p => p.current_offset != null).map(p => [p.partition, p.current_offset])), partitionRates}, sampledAt);
       drawChart('kafka-bytes-chart', 'kafka-bytes-legend', [
-        {label:'Ingress bytes / s', color:colors[0], values:histories.kafka.map(s => s.bytes).filter(v => v != null)},
+        {label:'Ingress bytes / s', color:colors[0], values:histories.kafka.map(s => s.bytes), times:histories.kafka.map(s => s.time)},
       ]);
       const partitionIds = [...new Set(histories.kafka.flatMap(s => s.partitionRates.map(p => p.partition)))].sort((a,b) => Number(a)-Number(b));
       drawChart('kafka-partition-chart', 'kafka-partition-legend', partitionIds.map((partition, index) => ({
         label:`Partition ${partition}`, color:colors[index % colors.length],
         values:histories.kafka.map(s => s.partitionRates.find(p => p.partition === partition)?.rate ?? null),
+        times:histories.kafka.map(s => s.time),
       })));
       showFlinkUnavailable(flink);
     }
@@ -322,13 +330,13 @@
         key:`${t.operator} · ${t.subtask}`, busy:t.busy_ms_per_second, backpressured:t.backpressured_ms_per_second,
       }))});
       drawChart('flink-record-chart', 'flink-record-legend', [
-        {label:'Source records in / s', color:colors[0], values:histories.flink.map(s => s.incoming)},
-        {label:'Sink records out / s', color:colors[1], values:histories.flink.map(s => s.outgoing)},
+        {label:'Source records in / s', color:colors[0], values:histories.flink.map(s => s.incoming), times:histories.flink.map(s => s.time)},
+        {label:'Sink records out / s', color:colors[1], values:histories.flink.map(s => s.outgoing), times:histories.flink.map(s => s.time)},
       ]);
       const subtaskKeys = [...new Set(histories.flink.flatMap(s => s.utilization.map(t => t.key)))];
       const utilizationSeries = subtaskKeys.flatMap((key, index) => [
-        {label:`${key} · busy`, color:colors[index % colors.length], values:histories.flink.map(s => s.utilization.find(t => t.key === key)?.busy ?? null)},
-        {label:`${key} · backpressure`, color:'#bc7979', values:histories.flink.map(s => s.utilization.find(t => t.key === key)?.backpressured ?? null)},
+        {label:`${key} · busy`, color:colors[index % colors.length], values:histories.flink.map(s => s.utilization.find(t => t.key === key)?.busy ?? null), times:histories.flink.map(s => s.time)},
+        {label:`${key} · backpressure`, color:'#bc7979', values:histories.flink.map(s => s.utilization.find(t => t.key === key)?.backpressured ?? null), times:histories.flink.map(s => s.time)},
       ]);
       drawChart('flink-util-chart', 'flink-util-legend', utilizationSeries);
       showFlinkUnavailable(flink);
@@ -353,7 +361,7 @@
         appendHistory('windowing', {watermark_seconds:(watermark - state.watermarkBase) / 1000});
       }
       drawChart('window-watermark-chart', 'window-watermark-legend', [
-        {label:'Input watermark advancement', color:colors[3], values:histories.windowing.map(s => s.watermark_seconds)},
+        {label:'Input watermark advancement', color:colors[3], values:histories.windowing.map(s => s.watermark_seconds), times:histories.windowing.map(s => s.time)},
       ]);
       table('window-watermarks', ['Operator / subtask','Input watermark','Output watermark','Event-time lag','Watermark lag'], tasks.map(t => [
         `${t.operator} · ${t.subtask}`, fmtTimestamp(t.input_watermark_ms), fmtTimestamp(t.output_watermark_ms),
@@ -392,9 +400,9 @@
       text('correct-acked', fmtRate(latest?.acked)); text('correct-errors', fmt(latest?.errors));
       appendHistory('correctness', {expected:latest?.expected, attempted:latest?.attempted, acked:latest?.acked});
       drawChart('correctness-chart', 'correctness-legend', [
-        {label:'Expected', color:colors[3], values:histories.correctness.map(s => s.expected)},
-        {label:'Attempted', color:colors[1], values:histories.correctness.map(s => s.attempted)},
-        {label:'Kafka acknowledged', color:colors[0], values:histories.correctness.map(s => s.acked)},
+        {label:'Expected', color:colors[3], values:histories.correctness.map(s => s.expected), times:histories.correctness.map(s => s.time)},
+        {label:'Attempted', color:colors[1], values:histories.correctness.map(s => s.attempted), times:histories.correctness.map(s => s.time)},
+        {label:'Kafka acknowledged', color:colors[0], values:histories.correctness.map(s => s.acked), times:histories.correctness.map(s => s.time)},
       ]);
     }
     const renderers = {application:renderApplication,kafka:renderKafka,flink:renderFlink,windowing:renderWindowing,'fault-tolerance':renderFaultTolerance,correctness:renderCorrectness};

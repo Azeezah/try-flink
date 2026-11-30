@@ -32,7 +32,11 @@ Then start the stock Flink image, Kafka, and fake sink:
 docker compose up -d
 ```
 
-The Maven dependency cache is kept in a Docker volume, so later builds avoid downloading dependencies again. `app.py` runs the build step automatically before starting Docker.
+The Maven dependency cache is kept in a Docker volume, so later builds avoid downloading dependencies again. The normal build is quiet; `app.py` runs it automatically before starting Docker. To see Maven's full build output while debugging, override the quiet command:
+
+```sh
+docker compose --profile build run --rm job-builder -B -DskipTests package
+```
 <br>
 <br>To restart it: `docker compose down && docker compose up -d`
 <br>And clean restart: `docker compose down --remove-orphans && docker compose up -d`

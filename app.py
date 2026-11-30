@@ -67,11 +67,13 @@ def start_stack():
             return
         state.update(running=True, paused=False, message="Building Flink job…")
         save_control()
+        print("Building Flink job…", flush=True)
         subprocess.run(
             ["docker", "compose", "--profile", "build", "run", "--rm", "job-builder"],
             cwd=ROOT,
             check=True,
         )
+        print("Flink job built.", flush=True)
         state["message"] = "Starting Docker services…"
         subprocess.run(["docker", "compose", "up", "-d"], cwd=ROOT, check=True)
         if not wait_for_flink():

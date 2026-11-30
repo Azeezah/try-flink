@@ -112,7 +112,7 @@ services:
     profiles: ["build"]
     working_dir: /src
     entrypoint: ["mvn"]
-    command: ["-B", "-DskipTests", "package"]
+    command: ["-B", "-q", "-DskipTests", "package"]
     volumes:
       - ./flink-job:/src
       - flink-maven-cache:/root/.m2

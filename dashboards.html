@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Try Flink dashboards</title>
+  <style>
+    :root { color-scheme: light; --ink:#20272b; --muted:#657177; --line:#dce3e5; --surface:#fff; --page:#f4f7f8; --blue:#476f99; --blue-bg:#e8f1fa; --green:#28734c; --green-bg:#e7f4eb; --amber:#936315; --amber-bg:#fff3d8; --red:#a34848; --red-bg:#fbeaea; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--page); color:var(--ink); font:14px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    a { color:var(--blue); }
+    .shell { width:min(1400px,100%); margin:0 auto; padding:30px 24px 56px; }
+    header { display:flex; justify-content:space-between; align-items:flex-start; gap:24px; margin-bottom:22px; }
+    h1 { margin:0; font-size:30px; line-height:1.15; letter-spacing:-.025em; }
+    h2 { margin:0; font-size:19px; letter-spacing:-.01em; }
+    h3 { margin:0 0 12px; font-size:14px; }
+    p { margin:8px 0 0; color:var(--muted); }
+    .eyebrow { color:var(--blue); font-size:11px; font-weight:750; letter-spacing:.12em; text-transform:uppercase; margin-bottom:8px; }
+    .header-links { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+    .header-links a,.quiet-button { display:inline-flex; align-items:center; min-height:34px; padding:0 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); text-decoration:none; font:inherit; }
+    .statusbar { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; align-items:center; padding:12px 14px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--muted); margin-bottom:16px; }
+    .statusbar strong { color:var(--ink); font-weight:650; }
+    .status-indicators { display:flex; gap:12px; flex-wrap:wrap; }
+    .dot-label { display:inline-flex; align-items:center; gap:6px; }
+    .dot { width:8px; height:8px; border-radius:50%; background:#acb6ba; }
+    .dot.up { background:#45a16b; }.dot.down { background:#cf6969; }.dot.wait { background:#d2a648; }
+    .tabs { display:flex; gap:5px; overflow-x:auto; padding:5px; margin:0 0 18px; border:1px solid var(--line); border-radius:11px; background:#eaf0f2; scrollbar-width:thin; }
+    .tab { flex:0 0 auto; border:0; border-radius:8px; background:transparent; color:#536168; padding:9px 13px; font:inherit; cursor:pointer; }
+    .tab[aria-selected="true"] { background:#fff; color:var(--ink); box-shadow:0 1px 4px #1c303a16; font-weight:650; }
+    .view[hidden] { display:none; }
+    .view-heading { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; margin:6px 1px 16px; }
+    .view-heading p { max-width:820px; }
+    .sample-note { color:var(--muted); font-size:12px; white-space:nowrap; }
+    .grid { display:grid; gap:14px; }
+    .kpis { grid-template-columns:repeat(4,minmax(0,1fr)); margin-bottom:14px; }
+    .two { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .three { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .card { min-width:0; border:1px solid var(--line); border-radius:11px; background:var(--surface); padding:16px; box-shadow:0 1px 2px #263b4310; }
+    .kpi-label { display:block; color:var(--muted); font-size:12px; }
+    .kpi-value { display:block; margin-top:5px; font-size:25px; font-weight:700; letter-spacing:-.025em; overflow-wrap:anywhere; }
+    .kpi-foot { display:block; margin-top:4px; color:var(--muted); font-size:11px; }
+    .chart { display:block; width:100%; height:230px; margin-top:8px; }
+    .chart-legend { display:flex; flex-wrap:wrap; gap:12px; color:var(--muted); font-size:11px; }
+    .chart-legend span::before { content:""; display:inline-block; width:15px; height:3px; margin:0 5px 3px 0; border-radius:2px; background:var(--series-color); }
+    .chart-note { color:var(--muted); font-size:11px; margin-top:8px; }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:12px; }
+    th,td { padding:9px 8px; border-bottom:1px solid #edf0f1; text-align:left; vertical-align:top; white-space:nowrap; }
+    th { color:var(--muted); font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+    td.wrap { white-space:normal; min-width:220px; }
+    .badge { display:inline-flex; align-items:center; border-radius:999px; padding:3px 8px; background:#edf1f2; color:#4e5c62; font-size:11px; font-weight:650; }
+    .badge.good { background:var(--green-bg); color:var(--green); }.badge.warn { background:var(--amber-bg); color:var(--amber); }.badge.bad { background:var(--red-bg); color:var(--red); }
+    .notice { padding:12px 14px; border:1px solid #e9d6a7; border-radius:9px; background:var(--amber-bg); color:#765414; }
+    .notice strong { color:#62450d; }
+    .notice.info { border-color:#d7e2e7; background:#eef4f6; color:#4e6068; }
+    .notice.danger { border-color:#ecc9c9; background:var(--red-bg); color:#844242; }
+    .flow { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
+    .flow-node { border:1px solid var(--line); border-radius:9px; padding:12px; background:#fbfcfc; min-width:0; }
+    .flow-node { flex:1 1 150px; }
+    .flow-arrow { color:#9aa6aa; font-size:20px; }
+    .flow-name { font-weight:650; overflow-wrap:anywhere; }
+    .flow-meta { margin-top:4px; color:var(--muted); font-size:11px; }
+    .empty { padding:18px; color:var(--muted); text-align:center; }
+    .stack { display:grid; gap:14px; }
+    footer { margin-top:20px; color:var(--muted); font-size:11px; }
+    @media (max-width:950px) { .kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (max-width:640px) { .shell { padding:20px 13px 36px; } header { flex-direction:column; } .header-links { justify-content:flex-start; }.two,.three { grid-template-columns:1fr; }.view-heading { align-items:flex-start; flex-direction:column; }.sample-note { white-space:normal; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div><div class="eyebrow">Try Flink · Read-only</div><h1>Observability dashboards</h1><p>See how events move from the simulator through Kafka and Flink to FakeDB.</p></div>
+      <nav class="header-links" aria-label="Related tools"><a href="/">Traffic controls</a><a href="http://localhost:8081" target="_blank" rel="noreferrer">Flink UI</a><a href="http://localhost:8080/overview" target="_blank" rel="noreferrer">Redpanda Console</a><a href="http://localhost:8090/metrics" target="_blank" rel="noreferrer">FakeDB metrics</a></nav>
+    </header>
+
+    <div class="statusbar">
+      <span><strong id="refresh-state">Waiting for a dashboard</strong><span id="last-updated"></span></span>
+      <div class="status-indicators" aria-label="Service status">
+        <span class="dot-label"><i id="flink-dot" class="dot"></i> Flink</span>
+        <span class="dot-label"><i id="kafka-dot" class="dot"></i> Kafka metrics</span>
+        <span class="dot-label"><i id="fakedb-dot" class="dot"></i> FakeDB</span>
+      </div>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Observability dashboards">
+      <button class="tab" role="tab" aria-selected="true" data-view="application">Application</button>
+      <button class="tab" role="tab" aria-selected="false" data-view="kafka">Kafka</button>
+      <button class="tab" role="tab" aria-selected="false" data-view="flink">Flink execution</button>
+      <button class="tab" role="tab" aria-selected="false" data-view="windowing">Windowing</button>
+      <button class="tab" role="tab" aria-selected="false" data-view="fault-tolerance">Fault tolerance</button>
+      <button class="tab" role="tab" aria-selected="false" data-view="correctness">Correctness</button>
+    </div>
+
+    <section class="view" id="view-application" role="tabpanel">
+      <div class="view-heading"><div><h2>Application</h2><p>Compare simulator demand, producer delivery, Flink throughput, and acknowledged aggregate writes.</p></div><span class="sample-note">Recent producer history · up to 15 minutes</span></div>
+      <div class="grid kpis">
+        <article class="card"><span class="kpi-label">Expected events / s</span><strong class="kpi-value" id="app-expected">—</strong><span class="kpi-foot">Simulator target at current virtual time</span></article>
+        <article class="card"><span class="kpi-label">Producer acknowledgements / s</span><strong class="kpi-value" id="app-acked">—</strong><span class="kpi-foot">Kafka delivery callbacks</span></article>
+        <article class="card"><span class="kpi-label">Flink input records / s</span><strong class="kpi-value" id="app-flink-in">—</strong><span class="kpi-foot">Sum across reported subtasks</span></article>
+        <article class="card"><span class="kpi-label">FakeDB writes / s</span><strong class="kpi-value" id="app-writes">—</strong><span class="kpi-foot">Rolling 60-second sink rate</span></article>
+      </div>
+      <div class="grid two">
+        <article class="card"><h3>Generated and delivered traffic</h3><canvas id="app-traffic-chart" class="chart" aria-label="Traffic rates chart"></canvas><div id="app-traffic-legend" class="chart-legend"></div><p class="chart-note">One sample per second from the simulator; a delivery acknowledgement does not confirm aggregate correctness.</p></article>
+        <article class="card"><h3>FakeDB write latency</h3><div class="grid three">
+          <div><span class="kpi-label">p50</span><strong class="kpi-value" id="app-p50">—</strong></div><div><span class="kpi-label">p95</span><strong class="kpi-value" id="app-p95">—</strong></div><div><span class="kpi-label">p99</span><strong class="kpi-value" id="app-p99">—</strong></div>
+        </div><p id="app-latency-note" class="chart-note">Recent bounded sample; values include configured sink delay.</p><div id="app-e2e-notice" class="notice info" style="margin-top:16px"><strong>End-to-end latency:</strong> not available. The source has event time but no generator-to-sink processing-time timestamp.</div></article>
+      </div>
+      <div class="notice info" style="margin-top:14px"><strong>Output semantics:</strong> FakeDB acknowledges aggregate rows and discards their payloads. The write count is throughput, not a count of clicks. Per-video click totals appear in the Correctness dashboard only when result auditing is available.</div>
+    </section>
+
+    <section class="view" id="view-kafka" role="tabpanel" hidden>
+      <div class="view-heading"><div><h2>Kafka</h2><p>Inspect broker ingress, topic production, Flink source offsets, and backlog per partition.</p></div><span class="sample-note">Broker metrics and Flink source metrics</span></div>
+      <div class="grid kpis">
+        <article class="card"><span class="kpi-label">Broker ingress</span><strong class="kpi-value" id="kafka-ingress">—</strong><span class="kpi-foot">Produce bytes / s at Redpanda</span></article>
+        <article class="card"><span class="kpi-label">Topic records produced</span><strong class="kpi-value" id="kafka-produced">—</strong><span class="kpi-foot">Records / s, broker counter delta</span></article>
+        <article class="card"><span class="kpi-label">Flink source lag</span><strong class="kpi-value" id="kafka-lag">—</strong><span class="kpi-foot">High watermark − Flink current offset</span></article>
+        <article class="card"><span class="kpi-label">Topic partitions</span><strong class="kpi-value" id="kafka-partition-count">—</strong><span class="kpi-foot">Seen in broker or source metrics</span></article>
+      </div>
+      <div class="grid two">
+        <article class="card"><h3>Broker throughput</h3><canvas id="kafka-bytes-chart" class="chart" aria-label="Broker ingress chart"></canvas><div id="kafka-bytes-legend" class="chart-legend"></div></article>
+        <article class="card"><h3>Partition offsets and backlog</h3><div id="kafka-partitions" class="table-wrap"></div><p class="chart-note">If the broker does not export a high watermark, Flink's pending-records metric is shown when available.</p></article>
+        <article class="card"><h3>Flink source progress by partition</h3><canvas id="kafka-partition-chart" class="chart" aria-label="Per-partition source throughput chart"></canvas><div id="kafka-partition-legend" class="chart-legend"></div><p class="chart-note">Records / s are derived from successive Flink source offsets while this dashboard is open.</p></article>
+      </div>
+    </section>
+
+    <section class="view" id="view-flink" role="tabpanel" hidden>
+      <div class="view-heading"><div><h2>Flink execution</h2><p>See the job topology, parallelism, record rates, subtask utilization, and JVM memory metrics when exposed.</p></div><span class="sample-note">Flink Monitoring REST API</span></div>
+      <div class="grid kpis">
+        <article class="card"><span class="kpi-label">Job state</span><strong class="kpi-value" id="flink-job-state">—</strong><span class="kpi-foot" id="flink-job-name">—</span></article>
+        <article class="card"><span class="kpi-label">TaskManagers</span><strong class="kpi-value" id="flink-taskmanagers">—</strong><span class="kpi-foot">Connected workers</span></article>
+        <article class="card"><span class="kpi-label">Available slots</span><strong class="kpi-value" id="flink-slots">—</strong><span class="kpi-foot" id="flink-slots-foot">—</span></article>
+        <article class="card"><span class="kpi-label">Source records / s</span><strong class="kpi-value" id="flink-record-rate">—</strong><span class="kpi-foot" id="flink-record-out-foot">Sink records / s: —</span></article>
+      </div>
+      <div class="stack">
+        <article class="card"><h3>Job topology</h3><div id="flink-topology" class="flow"></div></article>
+        <div class="grid two">
+          <article class="card"><h3>Records in and out</h3><canvas id="flink-record-chart" class="chart" aria-label="Flink records in and out chart"></canvas><div id="flink-record-legend" class="chart-legend"></div></article>
+          <article class="card"><h3>Subtask metrics</h3><div id="flink-subtasks" class="table-wrap"></div><p class="chart-note">CPU and heap columns depend on metrics exported by this Flink runtime.</p></article>
+        </div>
+        <article class="card"><h3>Busy and backpressured time by subtask</h3><canvas id="flink-util-chart" class="chart" aria-label="Per-subtask busy and backpressured time chart"></canvas><div id="flink-util-legend" class="chart-legend"></div><p class="chart-note">The chart retains at most 15 minutes while this dashboard is open; the table above lists every reported subtask.</p></article>
+      </div>
+      <div id="flink-unavailable" class="notice" style="margin-top:14px" hidden></div>
+    </section>
+
+    <section class="view" id="view-windowing" role="tabpanel" hidden>
+      <div class="view-heading"><div><h2>Windowing</h2><p>Track watermark progression and the event-time lag reported by the source alongside recently acknowledged window outputs.</p></div><span class="sample-note">Current query: 1-minute tumbling windows · 10-second watermark delay</span></div>
+      <div class="grid kpis">
+        <article class="card"><span class="kpi-label">Latest watermark</span><strong class="kpi-value" id="window-watermark">—</strong><span class="kpi-foot" id="window-watermark-stage">—</span></article>
+        <article class="card"><span class="kpi-label">Source event-time lag</span><strong class="kpi-value" id="window-event-lag">—</strong><span class="kpi-foot">Flink connector metric, if exported</span></article>
+        <article class="card"><span class="kpi-label">Latest emitted window</span><strong class="kpi-value" id="window-latest-output">—</strong><span class="kpi-foot" id="window-latest-output-foot">FakeDB output is discarded after acknowledgement</span></article>
+        <article class="card"><span class="kpi-label">Window outputs seen</span><strong class="kpi-value" id="window-output-count">—</strong><span class="kpi-foot">Cumulative FakeDB acknowledged writes</span></article>
+      </div>
+      <div class="grid two">
+        <article class="card"><h3>Watermark advancement</h3><canvas id="window-watermark-chart" class="chart" aria-label="Watermark progression chart"></canvas><div id="window-watermark-legend" class="chart-legend"></div><p class="chart-note">Y-axis is event-time seconds advanced since this dashboard tab opened.</p></article>
+        <article class="card"><h3>Watermarks by operator and subtask</h3><div id="window-watermarks" class="table-wrap"></div></article>
+      </div>
+      <div class="notice" style="margin-top:14px"><strong>Metrics not exported by this job:</strong> active-window count, late events accepted or dropped, and window firing timestamps. They will be labeled unavailable until the job reports them; this page does not infer them from sink write counts.</div>
+    </section>
+
+    <section class="view" id="view-fault-tolerance" role="tabpanel" hidden>
+      <div class="view-heading"><div><h2>Fault tolerance</h2><p>Inspect checkpoint configuration, recent checkpoint outcomes, job restarts, and failures.</p></div><span class="sample-note">No failure injection is performed by this page</span></div>
+      <div class="grid kpis">
+        <article class="card"><span class="kpi-label">Checkpointing</span><strong class="kpi-value" id="fault-enabled">—</strong><span class="kpi-foot" id="fault-interval">—</span></article>
+        <article class="card"><span class="kpi-label">Completed checkpoints</span><strong class="kpi-value" id="fault-completed">—</strong><span class="kpi-foot" id="fault-failed">Failed: —</span></article>
+        <article class="card"><span class="kpi-label">Last checkpoint duration</span><strong class="kpi-value" id="fault-duration">—</strong><span class="kpi-foot" id="fault-size">Size: —</span></article>
+        <article class="card"><span class="kpi-label">Job restarts</span><strong class="kpi-value" id="fault-restarts">—</strong><span class="kpi-foot" id="fault-job-state">—</span></article>
+      </div>
+      <div class="grid two">
+        <article class="card"><h3>Checkpoint history</h3><div id="fault-history" class="table-wrap"></div></article>
+        <article class="card"><h3>Recent job exceptions</h3><div id="fault-exceptions" class="table-wrap"></div></article>
+      </div>
+      <div id="fault-disabled-note" class="notice" style="margin-top:14px" hidden><strong>Checkpointing is disabled for the current job.</strong> There is no checkpoint history or restored checkpoint to graph yet. This view will populate after checkpoint settings and the worker-failure experiment are enabled.</div>
+    </section>
+
+    <section class="view" id="view-correctness" role="tabpanel" hidden>
+      <div class="view-heading"><div><h2>Correctness</h2><p>Separate producer delivery accounting from correctness of the per-video, per-minute aggregation.</p></div><span class="sample-note">Aggregate and event-level audit status</span></div>
+      <div class="grid kpis">
+        <article class="card"><span class="kpi-label">Expected events</span><strong class="kpi-value" id="correct-expected">—</strong><span class="kpi-foot">Simulator's expected rate, latest sample</span></article>
+        <article class="card"><span class="kpi-label">Producer attempted</span><strong class="kpi-value" id="correct-attempted">—</strong><span class="kpi-foot">Rate from producer metrics file</span></article>
+        <article class="card"><span class="kpi-label">Kafka acknowledged</span><strong class="kpi-value" id="correct-acked">—</strong><span class="kpi-foot">Delivery callback rate</span></article>
+        <article class="card"><span class="kpi-label">Producer delivery errors</span><strong class="kpi-value" id="correct-errors">—</strong><span class="kpi-foot">Latest one-second sample</span></article>
+      </div>
+      <article class="card"><h3>Delivery rates</h3><canvas id="correctness-chart" class="chart" aria-label="Producer delivery rates chart"></canvas><div id="correctness-legend" class="chart-legend"></div></article>
+      <div class="grid two" style="margin-top:14px">
+        <article class="card"><h3>Aggregate comparison</h3><div class="notice danger"><strong>Unavailable:</strong> FakeDB acknowledges and discards aggregate payloads. The dashboard cannot compare expected versus actual click counts by video and event-time minute.</div><p>Producer acknowledgements confirm that Kafka accepted input records. They do not confirm that Flink assigned the right window or emitted the right count.</p></article>
+        <article class="card"><h3>Event-level audit</h3><div class="notice"><strong>Not instrumented:</strong> input records do not have unique event IDs, and no independent event audit is kept. Aggregate totals alone cannot identify offsetting missing and duplicate events.</div><p>Late-event acceptance and drops also need explicit counters before they can be reconciled against the configured lateness policy.</p></article>
+      </div>
+    </section>
+
+    <footer>Read-only sampler · Requests only the selected dashboard while this browser tab is visible · Five-second refresh · Browser chart history is bounded to 15 minutes.</footer>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const REFRESH_MS = 5000;
+    const HISTORY_LIMIT = 180;
+    const histories = {kafka: [], flink: [], windowing: [], 'fault-tolerance': [], correctness: []};
+    const state = {active: 'application', timer: null, busy: false, watermarkBase: null};
+    const colors = ['#527ba2', '#b26767', '#6d9b78', '#9b83bd'];
+
+    function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])); }
+    function text(id, value) { $(id).textContent = value == null || value === '' ? '—' : value; }
+    function fmt(value, digits = 0) { if (value == null || value === '') return '—'; const number = Number(value); return Number.isFinite(number) ? number.toLocaleString(undefined, {maximumFractionDigits: digits, minimumFractionDigits: digits}) : '—'; }
+    function fmtRate(value, digits = 1) { return value == null ? '—' : `${fmt(value, digits)}/s`; }
+    function fmtBytes(value) { if (value == null) return '—'; const units = ['B/s','KB/s','MB/s','GB/s']; let n = Number(value), i = 0; while (Math.abs(n) >= 1024 && i < units.length - 1) { n /= 1024; i++; } return `${fmt(n, 1)} ${units[i]}`; }
+    function fmtDuration(value) { return value == null ? '—' : `${fmt(value / 1000, 2)} s`; }
+    function fmtTimestamp(value) { if (value == null || !Number.isFinite(Number(value))) return '—'; const date = new Date(Number(value)); return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString(); }
+    function vertexMetric(vertex, field) { return (vertex?.subtasks || []).reduce((sum, task) => sum + (Number.isFinite(task[field]) ? task[field] : 0), 0); }
+    function sourceVertex(flink) { return (flink?.vertices || []).find(v => /source|youtube_inbound_stream/i.test(v.name)) || (flink?.vertices || [])[0]; }
+    function sinkVertex(flink) { const vertices = flink?.vertices || []; return vertices.find(v => /sink|fakedb/i.test(v.name)) || vertices[vertices.length - 1]; }
+    function setDot(id, status) { $(id).className = `dot ${status === true ? 'up' : status === false ? 'down' : 'wait'}`; }
+    function setServices(data) {
+      setDot('flink-dot', data?.flink ? !!data.flink.available : null);
+      setDot('kafka-dot', data?.broker ? !!data.broker.available : data?.flink?.source_offsets?.length ? true : null);
+      setDot('fakedb-dot', data?.fake_db ? !!data.fake_db.available : null);
+    }
+    function table(target, headers, rows, empty = 'No samples yet.') {
+      if (!rows?.length) { $(target).innerHTML = `<div class="empty">${escapeHtml(empty)}</div>`; return; }
+      $(target).innerHTML = `<table><thead><tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${escapeHtml(cell ?? '—')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    }
+    function appendHistory(name, sample) {
+      histories[name].push({time: Date.now(), ...sample});
+      if (histories[name].length > HISTORY_LIMIT) histories[name].splice(0, histories[name].length - HISTORY_LIMIT);
+    }
+    function drawChart(canvasId, legendId, series, options = {}) {
+      const canvas = $(canvasId), rect = canvas.getBoundingClientRect();
+      const width = Math.max(320, rect.width || 320), height = 230, ratio = window.devicePixelRatio || 1;
+      canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
+      const ctx = canvas.getContext('2d'); ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, width, height);
+      const left = 44, right = 12, top = 12, bottom = 27, plotW = width - left - right, plotH = height - top - bottom;
+      const values = series.flatMap(item => item.values.filter(Number.isFinite));
+      const max = Math.max(1, ...values), min = Math.min(0, ...values), span = Math.max(1, max - min);
+      ctx.strokeStyle = '#e8edef'; ctx.fillStyle = '#77858a'; ctx.font = '10px system-ui'; ctx.textAlign = 'right';
+      for (let i = 0; i <= 3; i++) { const y = top + plotH * i / 3; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(width - right, y); ctx.stroke(); ctx.fillText(fmt(max - span * i / 3, 1), left - 6, y + 3); }
+      series.forEach((item, index) => {
+        const pts = item.values; if (!pts.length) return;
+        ctx.beginPath(); ctx.lineWidth = 2; ctx.strokeStyle = item.color || colors[index % colors.length];
+        let drawing = false;
+        pts.forEach((v, i) => {
+          if (!Number.isFinite(v)) { drawing = false; return; }
+          const x = left + plotW * (pts.length < 2 ? .5 : i / (pts.length - 1)); const y = top + plotH * (1 - (v - min) / span);
+          if (drawing) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+          drawing = true;
+        }); ctx.stroke();
+      });
+      $(legendId).innerHTML = series.map((item, i) => `<span style="--series-color:${item.color || colors[i % colors.length]}">${escapeHtml(item.label)}</span>`).join('');
+      ctx.textAlign = 'left'; ctx.fillStyle = '#77858a'; ctx.fillText(options.leftLabel || 'older', left, height - 5); ctx.textAlign = 'right'; ctx.fillText(options.rightLabel || 'now', width - right, height - 5);
+    }
+    function showFlinkUnavailable(flink) {
+      const node = $('flink-unavailable');
+      node.hidden = !!flink?.available;
+      node.textContent = flink?.available ? '' : `Flink REST API is not reachable: ${flink?.error || 'service unavailable'}`;
+    }
+    function renderApplication(data) {
+      setServices(data);
+      const samples = data.traffic || [], latest = samples.at(-1), db = data.fake_db || {}, flink = data.flink || {};
+      text('app-expected', fmtRate(latest?.expected)); text('app-acked', fmtRate(latest?.acked));
+      text('app-flink-in', fmtRate(vertexMetric(sourceVertex(flink), 'records_in_per_second')));
+      text('app-writes', db.available ? fmtRate(db.writes_per_second_60s) : '—');
+      const latency = db.write_latency_percentiles_ms || {};
+      text('app-p50', latency.p50 == null ? '—' : `${fmt(latency.p50, 2)} ms`);
+      text('app-p95', latency.p95 == null ? '—' : `${fmt(latency.p95, 2)} ms`);
+      text('app-p99', latency.p99 == null ? '—' : `${fmt(latency.p99, 2)} ms`);
+      if (latency.sample_count != null) $('app-latency-note').textContent = `Last ${fmt(latency.sample_count)} of ${fmt(latency.window_size)} bounded latency samples; includes configured delay.`;
+      drawChart('app-traffic-chart', 'app-traffic-legend', [
+        {label:'Expected', color:colors[3], values:samples.map(s => s.expected)},
+        {label:'Producer attempted', color:colors[1], values:samples.map(s => s.attempted)},
+        {label:'Kafka acknowledged', color:colors[0], values:samples.map(s => s.acked)},
+      ]);
+      showFlinkUnavailable(flink);
+    }
+    function renderKafka(data) {
+      setServices(data);
+      const broker = data.broker || {}, flink = data.flink || {}, partitions = broker.partitions || [];
+      text('kafka-ingress', fmtBytes(broker.broker_ingress_bytes_per_second));
+      text('kafka-produced', fmtRate(broker.records_produced_per_second));
+      const totalLag = partitions.reduce((sum, p) => sum + (Number.isFinite(p.lag) ? p.lag : 0), 0);
+      text('kafka-lag', partitions.some(p => p.lag != null) ? fmt(totalLag) : '—');
+      text('kafka-partition-count', partitions.length || (flink.source_offsets || []).length || '—');
+      table('kafka-partitions', ['Partition','High watermark','Flink current offset','Pending / lag','Broker committed'], partitions.map(p => [
+        p.partition, fmt(p.high_watermark), fmt(p.current_offset), fmt(p.lag), fmt(p.committed_offset),
+      ]), broker.available ? 'No partition offsets reported yet.' : 'Redpanda metrics endpoint is not reachable.');
+      const previous = histories.kafka.at(-1);
+      const partitionRates = partitions.map(p => {
+        const oldOffset = previous?.offsets?.[p.partition];
+        const rate = p.current_offset != null && oldOffset != null ? Math.max(0, p.current_offset - oldOffset) / (REFRESH_MS / 1000) : null;
+        return {partition:String(p.partition), rate};
+      });
+      appendHistory('kafka', {bytes:broker.broker_ingress_bytes_per_second, records:broker.records_produced_per_second,
+        offsets:Object.fromEntries(partitions.filter(p => p.current_offset != null).map(p => [p.partition, p.current_offset])), partitionRates});
+      drawChart('kafka-bytes-chart', 'kafka-bytes-legend', [
+        {label:'Ingress bytes / s', color:colors[0], values:histories.kafka.map(s => s.bytes).filter(v => v != null)},
+      ]);
+      const partitionIds = [...new Set(histories.kafka.flatMap(s => s.partitionRates.map(p => p.partition)))].sort((a,b) => Number(a)-Number(b));
+      drawChart('kafka-partition-chart', 'kafka-partition-legend', partitionIds.map((partition, index) => ({
+        label:`Partition ${partition}`, color:colors[index % colors.length],
+        values:histories.kafka.map(s => s.partitionRates.find(p => p.partition === partition)?.rate ?? null),
+      })));
+      showFlinkUnavailable(flink);
+    }
+    function renderFlink(data) {
+      setServices(data);
+      const flink = data.flink || {}, cluster = flink.cluster || {}, job = flink.job;
+      text('flink-job-state', job?.state || (flink.available ? 'No job' : 'Unavailable'));
+      text('flink-job-name', job?.name || 'clicks-per-minute');
+      text('flink-taskmanagers', cluster.taskmanagers);
+      text('flink-slots', cluster['slots-available']); text('flink-slots-foot', `Total slots: ${fmt(cluster['slots-total'])}`);
+      const incoming = vertexMetric(sourceVertex(flink), 'records_in_per_second');
+      const outgoing = vertexMetric(sinkVertex(flink), 'records_out_per_second');
+      text('flink-record-rate', fmtRate(incoming)); text('flink-record-out-foot', `Records out / s: ${fmtRate(outgoing)}`);
+      const vertices = flink.vertices || [];
+      $('flink-topology').innerHTML = vertices.length ? vertices.map((v, index) => `${index ? '<span class="flow-arrow" aria-hidden="true">→</span>' : ''}<div class="flow-node"><div class="flow-name">${escapeHtml(v.name)}</div><div class="flow-meta">Parallelism ${fmt(v.parallelism)} · ${escapeHtml(v.status)}</div></div>`).join('') : '<div class="empty">No running job topology.</div>';
+      const tasks = vertices.flatMap(v => (v.subtasks || []).map(t => ({operator:v.name, ...t})));
+      table('flink-subtasks', ['Operator / subtask','State','In / s','Out / s','Busy ms/s','Backpressure ms/s','CPU load','Heap'], tasks.map(t => [
+        `${t.operator} · ${t.subtask}`, t.status, fmt(t.records_in_per_second, 1), fmt(t.records_out_per_second, 1),
+        fmt(t.busy_ms_per_second, 1), fmt(t.backpressured_ms_per_second, 1),
+        t.cpu_load == null ? '—' : `${fmt(t.cpu_load * 100, 1)}%`,
+        t.heap_used_bytes == null ? '—' : `${fmt(t.heap_used_bytes / 1048576, 1)} / ${fmt(t.heap_max_bytes / 1048576, 1)} MB`,
+      ]));
+      appendHistory('flink', {incoming, outgoing, utilization:tasks.map(t => ({
+        key:`${t.operator} · ${t.subtask}`, busy:t.busy_ms_per_second, backpressured:t.backpressured_ms_per_second,
+      }))});
+      drawChart('flink-record-chart', 'flink-record-legend', [
+        {label:'Source records in / s', color:colors[0], values:histories.flink.map(s => s.incoming)},
+        {label:'Sink records out / s', color:colors[1], values:histories.flink.map(s => s.outgoing)},
+      ]);
+      const subtaskKeys = [...new Set(histories.flink.flatMap(s => s.utilization.map(t => t.key)))];
+      const utilizationSeries = subtaskKeys.flatMap((key, index) => [
+        {label:`${key} · busy`, color:colors[index % colors.length], values:histories.flink.map(s => s.utilization.find(t => t.key === key)?.busy ?? null)},
+        {label:`${key} · backpressure`, color:'#bc7979', values:histories.flink.map(s => s.utilization.find(t => t.key === key)?.backpressured ?? null)},
+      ]);
+      drawChart('flink-util-chart', 'flink-util-legend', utilizationSeries);
+      showFlinkUnavailable(flink);
+    }
+    function allTasks(flink) { return (flink?.vertices || []).flatMap(v => (v.subtasks || []).map(t => ({operator:v.name, ...t}))); }
+    function renderWindowing(data) {
+      setServices(data);
+      const flink = data.flink || {}, tasks = allTasks(flink);
+      const watermarks = tasks.filter(t => t.input_watermark_ms != null && t.input_watermark_ms > 0);
+      const latest = watermarks.reduce((best, t) => !best || t.input_watermark_ms > best.input_watermark_ms ? t : best, null);
+      text('window-watermark', latest ? fmtTimestamp(latest.input_watermark_ms) : 'Not reported');
+      text('window-watermark-stage', latest ? `${latest.operator} · subtask ${latest.subtask}` : 'currentInputWatermark metric missing');
+      const eventLag = tasks.find(t => t.event_time_lag_ms != null)?.event_time_lag_ms;
+      text('window-event-lag', eventLag == null ? 'Not reported' : `${fmt(eventLag / 1000, 2)} s`);
+      const db = data.fake_db || {};
+      text('window-output-count', db.available ? fmt(db.discarded_writes) : '—');
+      text('window-latest-output', 'Not retained');
+      text('window-latest-output-foot', 'FakeDB discards aggregate payloads after ACK');
+      const watermark = latest?.input_watermark_ms ?? null;
+      if (watermark != null) {
+        if (state.watermarkBase == null) state.watermarkBase = watermark;
+        appendHistory('windowing', {watermark_seconds:(watermark - state.watermarkBase) / 1000});
+      }
+      drawChart('window-watermark-chart', 'window-watermark-legend', [
+        {label:'Input watermark advancement', color:colors[3], values:histories.windowing.map(s => s.watermark_seconds)},
+      ]);
+      table('window-watermarks', ['Operator / subtask','Input watermark','Output watermark','Event-time lag','Watermark lag'], tasks.map(t => [
+        `${t.operator} · ${t.subtask}`, fmtTimestamp(t.input_watermark_ms), fmtTimestamp(t.output_watermark_ms),
+        t.event_time_lag_ms == null ? '—' : `${fmt(t.event_time_lag_ms / 1000, 2)} s`,
+        t.watermark_lag_ms == null ? '—' : `${fmt(t.watermark_lag_ms / 1000, 2)} s`,
+      ]));
+      showFlinkUnavailable(flink);
+    }
+    function renderFaultTolerance(data) {
+      setServices(data);
+      const flink = data.flink || {}, job = flink.job || {}, checkpoints = flink.checkpoints || {}, config = flink.checkpoint_config || {};
+      const counts = checkpoints.counts || {}, latest = checkpoints.latest || {};
+      const completed = latest.completed || {};
+      const interval = config.interval ?? config.checkpointInterval ?? config['checkpoint-interval'];
+      const enabled = (Number(interval) > 0) || Number(counts.total || 0) > 0;
+      text('fault-enabled', !job.id ? (flink.available ? 'No job' : 'Unavailable') : enabled ? 'Enabled' : 'Disabled');
+      text('fault-interval', interval > 0 ? `Interval: ${fmtDuration(interval)}` : 'No interval configured');
+      text('fault-completed', fmt(counts.completed)); text('fault-failed', `Failed: ${fmt(counts.failed) ?? '—'}`);
+      text('fault-duration', completed.end_to_end_duration == null ? '—' : fmtDuration(completed.end_to_end_duration));
+      text('fault-size', `Size: ${completed.checkpointed_size == null ? '—' : `${fmt(completed.checkpointed_size / 1048576, 2)} MB`}`);
+      text('fault-restarts', job.restarts == null ? '—' : fmt(job.restarts)); text('fault-job-state', job.state || 'No job');
+      const history = checkpoints.history || [];
+      table('fault-history', ['Checkpoint','Status','Duration','Size','Trigger time'], history.slice(0, 12).map(c => [
+        c.id, c.status, c.end_to_end_duration == null ? '—' : fmtDuration(c.end_to_end_duration),
+        c.checkpointed_size == null ? '—' : `${fmt(c.checkpointed_size / 1048576, 2)} MB`, fmtTimestamp(c.trigger_timestamp),
+      ]), enabled ? 'No checkpoint attempts yet.' : 'Checkpointing is disabled.');
+      const exceptions = flink.exceptions || [];
+      table('fault-exceptions', ['Time','Task','Exception'], exceptions.map(e => [e['timestamp'], e['task'] || '—', e.exception || e['root-exception'] || '—']), 'No recent job exceptions.');
+      $('fault-disabled-note').hidden = enabled || !flink.available || !job.id;
+      showFlinkUnavailable(flink);
+    }
+    function renderCorrectness(data) {
+      setServices(data);
+      const samples = data.traffic || [], latest = samples.at(-1);
+      text('correct-expected', fmtRate(latest?.expected)); text('correct-attempted', fmtRate(latest?.attempted));
+      text('correct-acked', fmtRate(latest?.acked)); text('correct-errors', fmt(latest?.errors));
+      appendHistory('correctness', {expected:latest?.expected, attempted:latest?.attempted, acked:latest?.acked});
+      drawChart('correctness-chart', 'correctness-legend', [
+        {label:'Expected', color:colors[3], values:histories.correctness.map(s => s.expected)},
+        {label:'Attempted', color:colors[1], values:histories.correctness.map(s => s.attempted)},
+        {label:'Kafka acknowledged', color:colors[0], values:histories.correctness.map(s => s.acked)},
+      ]);
+    }
+    const renderers = {application:renderApplication,kafka:renderKafka,flink:renderFlink,windowing:renderWindowing,'fault-tolerance':renderFaultTolerance,correctness:renderCorrectness};
+
+    async function refresh() {
+      if (state.busy || document.hidden) return;
+      state.busy = true; const requested = state.active; $('refresh-state').textContent = 'Sampling selected dashboard…';
+      try {
+        const response = await fetch(`/api/dashboards/${requested}`, {cache:'no-store'});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Dashboard request failed');
+        if (requested === state.active) {
+          renderers[requested](data);
+          $('refresh-state').textContent = 'Live';
+          $('last-updated').textContent = ` · updated ${new Date(data.sampled_at * 1000).toLocaleTimeString()}`;
+        }
+      } catch (error) {
+        $('refresh-state').textContent = `Dashboard data unavailable · ${error.message}`;
+      } finally { state.busy = false; }
+    }
+    function startPolling() { clearInterval(state.timer); refresh(); state.timer = setInterval(refresh, REFRESH_MS); }
+    function activate(name) {
+      state.active = name;
+      document.querySelectorAll('.tab').forEach(button => button.setAttribute('aria-selected', String(button.dataset.view === name)));
+      document.querySelectorAll('.view').forEach(section => section.hidden = section.id !== `view-${name}`);
+      if (!document.hidden) startPolling();
+    }
+    document.querySelectorAll('.tab').forEach(button => button.addEventListener('click', () => activate(button.dataset.view)));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) clearInterval(state.timer); else startPolling(); });
+    window.addEventListener('resize', () => { if (state.active === 'application') refresh(); });
+    startPolling();
+  </script>
+</body>
+</html>

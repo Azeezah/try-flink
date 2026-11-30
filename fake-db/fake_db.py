@@ -6,6 +6,7 @@ import json
 import os
 import threading
 import time
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import StreamRequestHandler, ThreadingTCPServer
 
@@ -18,26 +19,46 @@ total_write_latency_seconds = 0.0
 last_write_at: float | None = None
 rate_bucket_epochs = [None] * 60
 rate_buckets = [0] * 60
+latency_samples_ms = deque(maxlen=512)
+
+
+def percentile(sorted_values, percentile_rank):
+    if not sorted_values:
+        return None
+    index = max(0, min(len(sorted_values) - 1, int((percentile_rank / 100) * len(sorted_values) + 0.999999) - 1))
+    return sorted_values[index]
 
 
 def metrics_snapshot():
     now = time.time()
     current_second = int(now)
     with lock:
+        recent_latencies = list(latency_samples_ms)
+        writes = discarded_writes
+        total_latency = total_write_latency_seconds
+        latest_write_at = last_write_at
         recent_count = sum(
             rate_buckets[index]
             for index, epoch in enumerate(rate_bucket_epochs)
             if epoch is not None and current_second - 59 <= epoch <= current_second
         )
-        return {
-            "service": "FakeDB",
-            "write_delay_ms": WRITE_DELAY_SECONDS * 1000,
-            "discarded_writes": discarded_writes,
-            "writes_per_second_60s": recent_count / 60,
-            "mean_write_latency_ms": (total_write_latency_seconds * 1000 / discarded_writes) if discarded_writes else 0,
-            "last_write_at_unix": last_write_at,
-            "uptime_seconds": now - started_at,
-        }
+    ordered_latencies = sorted(recent_latencies)
+    return {
+        "service": "FakeDB",
+        "write_delay_ms": WRITE_DELAY_SECONDS * 1000,
+        "discarded_writes": writes,
+        "writes_per_second_60s": recent_count / 60,
+        "mean_write_latency_ms": (total_latency * 1000 / writes) if writes else 0,
+        "write_latency_percentiles_ms": {
+            "p50": percentile(ordered_latencies, 50),
+            "p95": percentile(ordered_latencies, 95),
+            "p99": percentile(ordered_latencies, 99),
+            "sample_count": len(ordered_latencies),
+            "window_size": latency_samples_ms.maxlen,
+        },
+        "last_write_at_unix": latest_write_at,
+        "uptime_seconds": now - started_at,
+    }
 
 
 class FakeDBRequestHandler(StreamRequestHandler):
@@ -50,7 +71,9 @@ class FakeDBRequestHandler(StreamRequestHandler):
             now = time.time()
             with lock:
                 discarded_writes += 1
-                total_write_latency_seconds += time.monotonic() - began
+                write_latency = time.monotonic() - began
+                total_write_latency_seconds += write_latency
+                latency_samples_ms.append(write_latency * 1000)
                 last_write_at = now
                 epoch_second = int(now)
                 bucket = epoch_second % 60

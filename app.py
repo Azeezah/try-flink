@@ -12,6 +12,7 @@ from pathlib import Path
 
 from flask import Flask, Response, jsonify, request, send_file
 
+from observability import dashboard_snapshot
 from traffic_metrics import read_recent
 
 
@@ -116,6 +117,18 @@ def stop_simulator_on_exit():
 @app.get("/")
 def index():
     return send_file(ROOT / "control-panel.html")
+
+
+@app.get("/dashboards")
+def dashboards():
+    return send_file(ROOT / "dashboards.html")
+
+
+@app.get("/api/dashboards/<name>")
+def dashboard_data(name):
+    if name not in {"application", "kafka", "flink", "windowing", "fault-tolerance", "correctness"}:
+        return jsonify({"error": "Unknown dashboard"}), 404
+    return jsonify(dashboard_snapshot(name))
 
 
 @app.get("/api/status")

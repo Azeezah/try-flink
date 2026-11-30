@@ -66,7 +66,11 @@ View Kafka's web dashboard: http://localhost:8080/overview
 
 View FakeDB's metrics: http://localhost:8090/metrics
 
+View the six read-only observability dashboards: http://localhost:5000/dashboards. They sample only the selected dashboard while its browser tab is visible, at five-second intervals, and retain chart history in that browser tab. They add no monitoring containers or time-series database. If the stack was already running when this port mapping was added, run `docker compose up -d` once to expose Redpanda metrics on the local-only dashboard port.
+
 The traffic chart is available within the control panel: http://localhost:5000.
+
+Some experiment metrics are not emitted by the current pipeline. The windowing dashboard shows watermarks when Flink exports them and identifies unavailable active-window and late-event counters; the fault-tolerance dashboard reports that checkpointing is disabled; and the correctness dashboard distinguishes producer delivery counts from result correctness. FakeDB discards acknowledged output rows, so the current setup cannot compare expected and actual per-video window aggregates or audit event IDs.
 
 # How to run the tests
  - `python3 -m unittest test_traffic_metrics test_simulation_clock test_simulator_producer`

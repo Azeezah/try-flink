@@ -72,6 +72,7 @@ services:
       start_period: 10s
     ports:
       - "19092:19092"
+      - "127.0.0.1:19644:9644" # Local-only scrape access for the read-only dashboards.
     command:
       - redpanda
       - start

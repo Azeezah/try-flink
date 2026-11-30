@@ -19,7 +19,7 @@ Then open http://localhost:5000, and click the play button.  This will run the d
 
 # Architecture
 
-The control panel builds and submits a Java Flink job that sends aggregation results to FakeDB. In manual mode, run the SQL script with Flink's SQL Client to view the results there.
+click-simulator → kafka → flink → fakeDB
 
 # How to run it manually
 

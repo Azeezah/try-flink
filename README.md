@@ -19,11 +19,23 @@ Then open http://localhost:5000, and click the play button.  This will run the d
 
 # How to run it manually
 
-## 1. Start Flink, Kafka, and the fake sink inside Docker
-Start Docker Desktop then run `docker compose up -d --build`. The first build compiles the small Flink job; subsequent starts reuse the Docker build cache.
+## 1. Build the Flink job and start the services
+Start Docker Desktop. Build the job JAR and inspect the Maven output with:
+
+```sh
+docker compose --profile build run --rm job-builder
+```
+
+Then start the stock Flink image, Kafka, and fake sink:
+
+```sh
+docker compose up -d
+```
+
+The Maven dependency cache is kept in a Docker volume, so later builds avoid downloading dependencies again. `app.py` runs the build step automatically before starting Docker.
 <br>
-<br>To restart it: `docker compose down && docker compose up -d --build`
-<br>And clean restart: `docker compose down --remove-orphans && docker compose up -d --build`
+<br>To restart it: `docker compose down && docker compose up -d`
+<br>And clean restart: `docker compose down --remove-orphans && docker compose up -d`
 
 ## 2. Generate the fake data
 Run `python3 generate-fake-clicks-data.py` which creates `youtube-clicks.csv`.
@@ -46,7 +58,7 @@ The fake sink acknowledges each record after its configured delay, then discards
 Set `SINK_DELAY_MS` in the environment before starting Docker Compose to simulate a slow sink, for example:
 
 ```sh
-SINK_DELAY_MS=100 docker compose up -d --build
+SINK_DELAY_MS=100 python3 app.py
 ```
 
 The delay applies to each aggregate record. A value of `0` disables the artificial delay. The sink keeps counters and a fixed-size 60-second rate window; it does not retain records. Kafka is used only as the Flink source, not as an intermediate output buffer.

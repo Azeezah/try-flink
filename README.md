@@ -26,7 +26,7 @@ Start Docker Desktop. Build the job JAR and inspect the Maven output with:
 docker compose --profile build run --rm job-builder
 ```
 
-Then start the stock Flink image, Kafka, and fake sink:
+Then start the stock Flink image, Kafka, and FakeDB:
 
 ```sh
 docker compose up -d
@@ -49,7 +49,7 @@ Run `python3 run-sim.py`
 
 ## 4. Get flink to consume the data from Kafka
 
-The aggregation query is in [`sql/clicks-per-minute.sql`](sql/clicks-per-minute.sql). The runnable Flink job uses the same query and writes each completed window directly to the fake sink:
+The aggregation query is in [`sql/clicks-per-minute.sql`](sql/clicks-per-minute.sql). The runnable Flink job uses the same query and writes each completed window directly to FakeDB:
 
 ```sh
 docker compose exec jobmanager ./bin/flink run -d -c com.tryflink.ClicksPerMinuteJob /opt/flink/usrlib/try-flink-job.jar
@@ -57,15 +57,15 @@ docker compose exec jobmanager ./bin/flink run -d -c com.tryflink.ClicksPerMinut
 
 The output is clicks **per video per simulated minute**.
 
-The fake sink acknowledges each record after its configured delay, then discards it. Because the Flink sink waits for that acknowledgement, the delay slows the Flink sink operator and can propagate backpressure upstream. Its metrics are available at http://localhost:8090/metrics.
+FakeDB acknowledges each record after its configured delay, then discards it. Because the Flink sink waits for that acknowledgement, the delay slows the Flink sink operator and can propagate backpressure upstream. Its metrics are available at http://localhost:8090/metrics.
 
-Set `SINK_DELAY_MS` in the environment before starting Docker Compose to simulate a slow sink, for example:
+Set `FAKE_DB_WRITE_DELAY_MS` in the environment before starting the app to simulate slow writes, for example:
 
 ```sh
-SINK_DELAY_MS=100 python3 app.py
+FAKE_DB_WRITE_DELAY_MS=100 python3 app.py
 ```
 
-The delay applies to each aggregate record. A value of `0` disables the artificial delay. The sink keeps counters and a fixed-size 60-second rate window; it does not retain records. Kafka is used only as the Flink source, not as an intermediate output buffer.
+The delay applies to each aggregate record. A value of `0` disables the artificial delay. FakeDB keeps write counters and a fixed-size 60-second rate window; it does not retain records. Kafka is used only as the Flink source, not as an intermediate output buffer.
 
 For an interactive SQL prompt instead:
 
@@ -90,9 +90,9 @@ The traffic chart is available within the control panel: http://localhost:5000.
 
 # Files
  - `sql/clicks-per-minute.sql` - This contains the clicks-per-minute aggregation query.
- - `docker-compose.yml` - This describes and configures Kafka, Flink, and the fake sink.
- - `flink-job/` - This contains the small Java Flink job that connects the SQL aggregation to the synchronous fake sink.
- - `fake-sink/sink.py` - This simulates sink latency, discards acknowledged records, and exposes metrics.
+ - `docker-compose.yml` - This describes and configures Kafka, Flink, and FakeDB.
+ - `flink-job/` - This contains the small Java Flink job that connects the SQL aggregation to FakeDB.
+ - `fake-db/fake_db.py` - This simulates write latency, discards acknowledged records, and exposes metrics.
  - `generate-fake-clicks-data.py` - This creates `youtube-clicks.csv` with the columns `videoid` and `timestamp`.
  - `youtube-clicks.csv` - This contains the generated fake click data.
  - `run-sim.py` - This sends the clicks to the kafka, respecting the timestamps for each event.

@@ -1,4 +1,4 @@
-"""A synchronous TCP sink that delays, counts, acknowledges, and discards records."""
+"""FakeDB: synchronously delay, count, acknowledge, and discard writes."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import StreamRequestHandler, ThreadingTCPServer
 
 
-DELAY_SECONDS = max(0.0, float(os.getenv("SINK_DELAY_MS", "0")) / 1000)
+WRITE_DELAY_SECONDS = max(0.0, float(os.getenv("FAKE_DB_WRITE_DELAY_MS", "0")) / 1000)
 lock = threading.Lock()
 started_at = time.time()
-processed_records = 0
-total_processing_seconds = 0.0
-last_processed_at: float | None = None
+discarded_writes = 0
+total_write_latency_seconds = 0.0
+last_write_at: float | None = None
 rate_bucket_epochs = [None] * 60
 rate_buckets = [0] * 60
 
@@ -30,28 +30,28 @@ def metrics_snapshot():
             if epoch is not None and current_second - 59 <= epoch <= current_second
         )
         return {
-            "sink": "fake-discard",
-            "delay_ms": DELAY_SECONDS * 1000,
-            "processed_records": processed_records,
-            "records_per_second_60s": recent_count / 60,
-            "mean_processing_ms": (total_processing_seconds * 1000 / processed_records) if processed_records else 0,
-            "last_processed_at_unix": last_processed_at,
+            "service": "FakeDB",
+            "write_delay_ms": WRITE_DELAY_SECONDS * 1000,
+            "discarded_writes": discarded_writes,
+            "writes_per_second_60s": recent_count / 60,
+            "mean_write_latency_ms": (total_write_latency_seconds * 1000 / discarded_writes) if discarded_writes else 0,
+            "last_write_at_unix": last_write_at,
             "uptime_seconds": now - started_at,
         }
 
 
-class SinkRequestHandler(StreamRequestHandler):
+class FakeDBRequestHandler(StreamRequestHandler):
     def handle(self):
-        global processed_records, total_processing_seconds, last_processed_at
+        global discarded_writes, total_write_latency_seconds, last_write_at
         for line in self.rfile:
             began = time.monotonic()
-            if DELAY_SECONDS:
-                time.sleep(DELAY_SECONDS)
+            if WRITE_DELAY_SECONDS:
+                time.sleep(WRITE_DELAY_SECONDS)
             now = time.time()
             with lock:
-                processed_records += 1
-                total_processing_seconds += time.monotonic() - began
-                last_processed_at = now
+                discarded_writes += 1
+                total_write_latency_seconds += time.monotonic() - began
+                last_write_at = now
                 epoch_second = int(now)
                 bucket = epoch_second % 60
                 if rate_bucket_epochs[bucket] != epoch_second:
@@ -63,7 +63,7 @@ class SinkRequestHandler(StreamRequestHandler):
             self.wfile.flush()
 
 
-class SinkTCPServer(ThreadingTCPServer):
+class FakeDBTCPServer(ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
@@ -90,6 +90,6 @@ class MetricsHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    tcp_server = SinkTCPServer(("0.0.0.0", 9000), SinkRequestHandler)
+    tcp_server = FakeDBTCPServer(("0.0.0.0", 9000), FakeDBRequestHandler)
     threading.Thread(target=tcp_server.serve_forever, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8090), MetricsHandler).serve_forever()

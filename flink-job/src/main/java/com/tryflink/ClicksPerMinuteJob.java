@@ -46,8 +46,8 @@ public final class ClicksPerMinuteJob {
         Table aggregates = tables.sqlQuery(AGGREGATION_SQL);
         DataStream<Row> rows = tables.toDataStream(aggregates);
         DataStream<String> json = rows.map((MapFunction<Row, String>) row -> toJson(row));
-        json.addSink(new AckedSocketSink("fake-sink", 9000))
-                .name("fake-database-sink")
+        json.addSink(new FakeDBSink("fake-db", 9000))
+                .name("FakeDB")
                 .setParallelism(1);
         env.execute("clicks-per-minute");
     }
@@ -60,14 +60,14 @@ public final class ClicksPerMinuteJob {
                 + "\",\"click_count\":" + clickCount + "}";
     }
 
-    private static final class AckedSocketSink extends RichSinkFunction<String> {
+    private static final class FakeDBSink extends RichSinkFunction<String> {
         private final String host;
         private final int port;
         private transient Socket socket;
         private transient BufferedWriter writer;
         private transient BufferedReader reader;
 
-        private AckedSocketSink(String host, int port) {
+        private FakeDBSink(String host, int port) {
             this.host = host;
             this.port = port;
         }
@@ -86,7 +86,7 @@ public final class ClicksPerMinuteJob {
             writer.flush();
             String response = reader.readLine();
             if (!"OK".equals(response)) {
-                throw new IOException("Fake sink returned an invalid acknowledgement: " + response);
+                throw new IOException("FakeDB returned an invalid acknowledgement: " + response);
             }
         }
 

@@ -4,7 +4,7 @@ services:
     depends_on:
       kafka-init:
         condition: service_completed_successfully
-      fake-sink:
+      fake-db:
         condition: service_healthy
     volumes:
       - ./flink-job/target/try-flink-job.jar:/opt/flink/usrlib/try-flink-job.jar:ro
@@ -42,16 +42,16 @@ services:
         taskmanager.numberOfTaskSlots: 100
         cluster.registration.timeout: 5 min
 
-  fake-sink:
+  fake-db:
     image: python:3.12-slim
     depends_on:
       kafka-init:
         condition: service_completed_successfully
     volumes:
-      - ./fake-sink/sink.py:/app/sink.py:ro
-    command: ["python", "-u", "/app/sink.py"]
+      - ./fake-db/fake_db.py:/app/fake_db.py:ro
+    command: ["python", "-u", "/app/fake_db.py"]
     environment:
-      SINK_DELAY_MS: ${SINK_DELAY_MS:-0}
+      FAKE_DB_WRITE_DELAY_MS: ${FAKE_DB_WRITE_DELAY_MS:-0}
     ports:
       - "8090:8090"
     healthcheck:

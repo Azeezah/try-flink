@@ -1,4 +1,4 @@
--- Reference query used by the custom Flink job.
+-- SQL script for running the clicks-per-minute aggregation in Flink's SQL Client.
 SET 'pipeline.name' = 'clicks-per-minute';
 
 -- Buffer records to reduce aggregation overhead (these do not configure slots).

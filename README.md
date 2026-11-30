@@ -17,25 +17,17 @@ python3 app.py
 
 Then open http://localhost:5000, and click the play button.  This will run the docker and start the traffic.
 
+# Architecture
+
+The control panel builds and submits a Java Flink job that sends aggregation results to FakeDB. In manual mode, run the SQL script with Flink's SQL Client to view the results there.
+
 # How to run it manually
 
-## 1. Build the Flink job and start the services
-Start Docker Desktop. Build the job JAR and inspect the Maven output with:
-
-```sh
-docker compose --profile build run --rm job-builder
-```
-
-Then start the stock Flink image, Kafka, and FakeDB:
+## 1. Start the services
+Start Docker Desktop, then run:
 
 ```sh
 docker compose up -d
-```
-
-The Maven dependency cache is kept in a Docker volume, so later builds avoid downloading dependencies again. The normal build is quiet; `app.py` runs it automatically before starting Docker. To see Maven's full build output while debugging, override the quiet command:
-
-```sh
-docker compose --profile build run --rm job-builder -B -DskipTests package
 ```
 <br>
 <br>To restart it: `docker compose down && docker compose up -d`
@@ -49,23 +41,13 @@ Run `python3 run-sim.py`
 
 ## 4. Get flink to consume the data from Kafka
 
-The aggregation query is in [`sql/clicks-per-minute.sql`](sql/clicks-per-minute.sql). The runnable Flink job uses the same query and writes each completed window directly to FakeDB:
+The aggregation query is in [`sql/clicks-per-minute.sql`](sql/clicks-per-minute.sql). Edit that file as needed, then run it with Flink's SQL Client:
 
 ```sh
-docker compose exec jobmanager ./bin/flink run -d -c com.tryflink.ClicksPerMinuteJob /opt/flink/usrlib/try-flink-job.jar
+docker compose exec jobmanager ./bin/sql-client.sh -f /opt/flink/sql/clicks-per-minute.sql
 ```
 
-The output is clicks **per video per simulated minute**.
-
-FakeDB acknowledges each record after its configured delay, then discards it. Because the Flink sink waits for that acknowledgement, the delay slows the Flink sink operator and can propagate backpressure upstream. Its metrics are available at http://localhost:8090/metrics.
-
-Set `FAKE_DB_WRITE_DELAY_MS` in the environment before starting the app to simulate slow writes, for example:
-
-```sh
-FAKE_DB_WRITE_DELAY_MS=100 python3 app.py
-```
-
-The delay applies to each aggregate record. A value of `0` disables the artificial delay. FakeDB keeps write counters and a fixed-size 60-second rate window; it does not retain records. Kafka is used only as the Flink source, not as an intermediate output buffer.
+The SQL Client displays clicks **per video per simulated minute**.
 
 For an interactive SQL prompt instead:
 
@@ -81,6 +63,8 @@ Run this command to watch the events go through (they will each print in the ter
 View Flink's web dashboard: http://localhost:8081
 
 View Kafka's web dashboard: http://localhost:8080/overview
+
+View FakeDB's metrics: http://localhost:8090/metrics
 
 The traffic chart is available within the control panel: http://localhost:5000.
 

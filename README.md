@@ -19,11 +19,11 @@ Then open http://localhost:5000, and click the play button.  This will run the d
 
 # How to run it manually
 
-## 1. Start the flink and kafka inside of docker
-Start the docker desktop app then run `docker compose up -d`.
+## 1. Start Flink, Kafka, and the fake sink inside Docker
+Start Docker Desktop then run `docker compose up -d --build`. The first build compiles the small Flink job; subsequent starts reuse the Docker build cache.
 <br>
-<br>To restart it: `docker compose down && docker compose up -d`
-<br>And clean restart: `docker compose down --remove-orphans && docker compose up -d`
+<br>To restart it: `docker compose down && docker compose up -d --build`
+<br>And clean restart: `docker compose down --remove-orphans && docker compose up -d --build`
 
 ## 2. Generate the fake data
 Run `python3 generate-fake-clicks-data.py` which creates `youtube-clicks.csv`.
@@ -33,13 +33,23 @@ Run `python3 run-sim.py`
 
 ## 4. Get flink to consume the data from Kafka
 
-The query lives in [`sql/clicks-per-minute.sql`](sql/clicks-per-minute.sql) which is mirrored into the docker container.  Run it like this:
+The aggregation query is in [`sql/clicks-per-minute.sql`](sql/clicks-per-minute.sql). The runnable Flink job uses the same query and writes each completed window directly to the fake sink:
 
 ```sh
-docker compose exec jobmanager ./bin/sql-client.sh -f /opt/flink/sql/clicks-per-minute.sql
+docker compose exec jobmanager ./bin/flink run -d -c com.tryflink.ClicksPerMinuteJob /opt/flink/usrlib/try-flink-job.jar
 ```
 
 The output is clicks **per video per simulated minute**.
+
+The fake sink acknowledges each record after its configured delay, then discards it. Because the Flink sink waits for that acknowledgement, the delay slows the Flink sink operator and can propagate backpressure upstream. Its metrics are available at http://localhost:8090/metrics.
+
+Set `SINK_DELAY_MS` in the environment before starting Docker Compose to simulate a slow sink, for example:
+
+```sh
+SINK_DELAY_MS=100 docker compose up -d --build
+```
+
+The delay applies to each aggregate record. A value of `0` disables the artificial delay. The sink keeps counters and a fixed-size 60-second rate window; it does not retain records. Kafka is used only as the Flink source, not as an intermediate output buffer.
 
 For an interactive SQL prompt instead:
 
@@ -63,8 +73,10 @@ The traffic chart is available within the control panel: http://localhost:5000.
  - `node test_traffic_chart.cjs`
 
 # Files
- - `sql/clicks-per-minute.sql` - This contains the clicks-per-minute query in flinkSQL.
- - `docker-compose.yml` - This describes and configures a kafka and a flink instance.
+ - `sql/clicks-per-minute.sql` - This contains the clicks-per-minute aggregation query.
+ - `docker-compose.yml` - This describes and configures Kafka, Flink, and the fake sink.
+ - `flink-job/` - This contains the small Java Flink job that connects the SQL aggregation to the synchronous fake sink.
+ - `fake-sink/sink.py` - This simulates sink latency, discards acknowledged records, and exposes metrics.
  - `generate-fake-clicks-data.py` - This creates `youtube-clicks.csv` with the columns `videoid` and `timestamp`.
  - `youtube-clicks.csv` - This contains the generated fake click data.
  - `run-sim.py` - This sends the clicks to the kafka, respecting the timestamps for each event.

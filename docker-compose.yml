@@ -1,11 +1,13 @@
 services:
   jobmanager:
-    image: flink:1.18.1-scala_2.12
+    image: try-flink:local
+    build:
+      context: ./flink-job
     depends_on:
       kafka-init:
         condition: service_completed_successfully
-    volumes:
-      - ./sql:/opt/flink/sql:ro
+      fake-sink:
+        condition: service_healthy
     ports:
       - "8081:8081"
     # Download the kafka connector into flink's lib directory at startup.  The connector version has to match the flink version.
@@ -24,7 +26,7 @@ services:
         cluster.registration.timeout: 5 min
 
   taskmanager:
-    image: flink:1.18.1-scala_2.12
+    image: try-flink:local
     depends_on:
       - jobmanager
     # TaskManager needs a copy of the connector JAR to run parallel pipelines too
@@ -39,6 +41,23 @@ services:
         jobmanager.rpc.address: jobmanager
         taskmanager.numberOfTaskSlots: 100
         cluster.registration.timeout: 5 min
+
+  fake-sink:
+    build:
+      context: ./fake-sink
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      SINK_DELAY_MS: ${SINK_DELAY_MS:-0}
+    ports:
+      - "8090:8090"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 2s
 
   kafka:
     image: docker.redpanda.com/redpandadata/redpanda:v23.2.1

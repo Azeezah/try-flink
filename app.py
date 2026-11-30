@@ -18,12 +18,10 @@ from traffic_metrics import read_recent
 ROOT = Path(__file__).resolve().parent
 CONTROL_FILE = ROOT / ".simulation-control.json"
 METRICS_FILE = ROOT / ".traffic-metrics.bin"
-SQL_FILE = "/opt/flink/sql/clicks-per-minute.sql"
 app = Flask(__name__)
 
 lock = threading.RLock()
 simulator: subprocess.Popen | None = None
-sql_client: subprocess.Popen | None = None
 state = {"running": False, "paused": False, "speed": 120, "message": "Ready"}
 
 
@@ -63,19 +61,28 @@ def stop_process(process):
 
 
 def start_stack():
-    global simulator, sql_client
+    global simulator
     with lock:
         if state["running"]:
             return
         state.update(running=True, paused=False, message="Starting Docker services…")
         save_control()
-        subprocess.run(["docker", "compose", "up", "-d"], cwd=ROOT, check=True)
+        subprocess.run(["docker", "compose", "up", "-d", "--build"], cwd=ROOT, check=True)
         if not wait_for_flink():
             state.update(running=False, message="Flink did not become ready")
             return
-        state["message"] = "Submitting Flink SQL…"
-        sql_client = run_command(["docker", "compose", "exec", "-T", "jobmanager", "./bin/sql-client.sh", "-f", SQL_FILE])
-        # This simulation may start before the above FlinkSQL is submitted and that's fine because the clicks will be durably stored in Kafka either way.
+        state["message"] = "Submitting Flink job…"
+        subprocess.run(
+            [
+                "docker", "compose", "exec", "-T", "jobmanager", "./bin/flink", "run", "-d",
+                "-c", "com.tryflink.ClicksPerMinuteJob", "/opt/flink/usrlib/try-flink-job.jar",
+            ],
+            cwd=ROOT,
+            check=True,
+            timeout=90,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.STDOUT,
+        )
         simulator = run_command(
             ["python3", "run-sim.py"],
             env={**os.environ, "SIM_CONTROL_FILE": str(CONTROL_FILE), "SIM_METRICS_FILE": str(METRICS_FILE)},
@@ -84,11 +91,10 @@ def start_stack():
 
 
 def stop_stack():
-    global simulator, sql_client
+    global simulator
     with lock:
         stop_process(simulator)
-        stop_process(sql_client)
-        simulator = sql_client = None
+        simulator = None
         subprocess.run(["docker", "compose", "down", "--remove-orphans"], cwd=ROOT, check=False)
         state.update(running=False, paused=False, message="Stopped")
         save_control()

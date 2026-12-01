@@ -75,7 +75,7 @@ The traffic chart is available within the control panel: http://localhost:5000.
 # Files
  - `sql/clicks-per-minute.sql` - This contains the clicks-per-minute aggregation query.
  - `docker-compose.yml` - This describes and configures Kafka, Flink, and FakeDB.
- - `flink-job/` - This contains the small Java Flink job that connects the SQL aggregation to FakeDB.
+ - `flink-jobs/` - This contains the Java Flink job `clicks-per-minute-job.jar` that aggregates the clicks and writes them to FakeDB.
  - `fake-db/fake_db.py` - This simulates write latency, discards acknowledged records, and exposes metrics.
  - `generate-fake-clicks-data.py` - This creates `youtube-clicks.csv` with the columns `videoid` and `timestamp`.
  - `youtube-clicks.csv` - This contains the generated fake click data.

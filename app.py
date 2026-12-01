@@ -83,7 +83,7 @@ def start_stack():
         subprocess.run(
             [
                 "docker", "compose", "exec", "-T", "jobmanager", "./bin/flink", "run", "-d",
-                "-c", "com.tryflink.ClicksPerMinuteJob", "/opt/flink/jobs/try-flink-job.jar",
+                "-c", "com.tryflink.ClicksPerMinuteJob", "/opt/flink/jobs/clicks-per-minute-job.jar",
             ],
             cwd=ROOT,
             check=True,

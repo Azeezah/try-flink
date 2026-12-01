@@ -7,7 +7,7 @@ services:
       fake-db:
         condition: service_healthy
     volumes:
-      - ./flink-job/target:/opt/flink/jobs:ro
+      - ./flink-jobs/target:/opt/flink/jobs:ro
       - ./sql:/opt/flink/sql:ro
     ports:
       - "8081:8081"
@@ -115,7 +115,7 @@ services:
     entrypoint: ["mvn"]
     command: ["-B", "-q", "-DskipTests", "package"]
     volumes:
-      - ./flink-job:/src
+      - ./flink-jobs:/src
       - flink-maven-cache:/root/.m2
 
 volumes:

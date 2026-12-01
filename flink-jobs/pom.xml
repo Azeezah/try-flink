@@ -2,7 +2,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.tryflink</groupId>
-  <artifactId>try-flink-job</artifactId>
+  <artifactId>clicks-per-minute-job</artifactId>
   <version>1.0.0</version>
   <properties>
     <maven.compiler.release>11</maven.compiler.release>
@@ -30,7 +30,7 @@
     </dependency>
   </dependencies>
   <build>
-    <finalName>try-flink-job</finalName>
+    <finalName>clicks-per-minute-job</finalName>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

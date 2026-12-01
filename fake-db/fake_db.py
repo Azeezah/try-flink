@@ -8,11 +8,19 @@ import threading
 import time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+from window_audit import WindowAudit, read_minute
 from socketserver import StreamRequestHandler, ThreadingTCPServer
 
 
 WRITE_DELAY_SECONDS = max(0.0, float(os.getenv("FAKE_DB_WRITE_DELAY_MS", "0")) / 1000)
-lock = threading.Lock()
+lock = threading.RLock()
+AUDIT_PATH = os.getenv("OUTPUT_AUDIT_PATH", "/tmp/click-output.sqlite")
+audit = None
+sink_watermark = None
+last_window = None
+late_dropped = 0
 started_at = time.time()
 discarded_writes = 0
 total_write_latency_seconds = 0.0
@@ -33,6 +41,9 @@ def metrics_snapshot():
     now = time.time()
     current_second = int(now)
     with lock:
+        window = last_window
+        watermark = sink_watermark
+        dropped = late_dropped
         recent_latencies = list(latency_samples_ms)
         writes = discarded_writes
         total_latency = total_write_latency_seconds
@@ -44,6 +55,9 @@ def metrics_snapshot():
         )
     ordered_latencies = sorted(recent_latencies)
     return {
+        "window": window,
+        "watermark_ms": watermark,
+        "late_dropped": dropped,
         "service": "FakeDB",
         "write_delay_ms": WRITE_DELAY_SECONDS * 1000,
         "discarded_writes": writes,
@@ -64,12 +78,43 @@ def metrics_snapshot():
 class FakeDBRequestHandler(StreamRequestHandler):
     def handle(self):
         global discarded_writes, total_write_latency_seconds, last_write_at
+        global sink_watermark, last_window, late_dropped
+        session_run = ""
         for line in self.rfile:
+            value = json.loads(line)
+            if "begin_run" in value:
+                session_run = value["begin_run"]
+                with lock:
+                    if not session_run or audit.begin(session_run):
+                        sink_watermark = None
+                self.wfile.write(b"OK\n")
+                continue
+            if "watermark" in value:
+                with lock:
+                    if not session_run or session_run == audit.run:
+                        sink_watermark = value["watermark"]
+                self.wfile.write(b"OK\n")
+                continue
+            run = value.get("run_id")
+            if value.get("kind") == "late":
+                with lock:
+                    late_dropped += 1
+                    if run:
+                        audit.record(run, value["window_ms"], value["videoid"], 0, 0, 1, time.time_ns() // 1_000_000,
+                                     fingerprint=value["fingerprint"])
+                self.wfile.write(b"OK\n")
+                continue
             began = time.monotonic()
             if WRITE_DELAY_SECONDS:
                 time.sleep(WRITE_DELAY_SECONDS)
             now = time.time()
             with lock:
+                if value.get("kind") == "window":
+                    received = int(now * 1000)
+                    last_window = {**value, "received_ms": received}
+                    if run:
+                        audit.record(run, value["window_ms"], value["videoid"], value["click_count"],
+                                     1, 0, received, value["fired_ms"], value["fingerprint"])
                 discarded_writes += 1
                 write_latency = time.monotonic() - began
                 total_write_latency_seconds += write_latency
@@ -99,6 +144,24 @@ class MetricsHandler(BaseHTTPRequestHandler):
         elif self.path == "/metrics":
             body = json.dumps(metrics_snapshot()).encode("utf-8")
             content_type = "application/json"
+        elif urlsplit(self.path).path == "/audit":
+            params = parse_qs(urlsplit(self.path).query)
+            try:
+                minute = int(params["minute"][0]) if "minute" in params else None
+                before = int(params["before"][0]) if "before" in params else None
+                with lock:
+                    audit.flush()
+                    run, watermark = audit.run, sink_watermark
+                if "closed" in params and watermark is not None:
+                    before = (watermark + 1) // 60000 * 60000 - 60000
+                # The read-only SQLite snapshot can run concurrently with sink writes.
+                result = read_minute(AUDIT_PATH, minute, before)
+                result["watermark_ms"] = watermark if result.get("run") == run else None
+            except (ValueError, OverflowError):
+                self.send_error(400)
+                return
+            body = json.dumps(result).encode()
+            content_type = "application/json"
         else:
             self.send_error(404)
             return
@@ -113,6 +176,7 @@ class MetricsHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    audit = WindowAudit(AUDIT_PATH)
     tcp_server = FakeDBTCPServer(("0.0.0.0", 9000), FakeDBRequestHandler)
     threading.Thread(target=tcp_server.serve_forever, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8090), MetricsHandler).serve_forever()

@@ -81,10 +81,15 @@ def start_stack():
             state.update(running=False, message="Flink did not become ready")
             return
         state["message"] = "Submitting Flink job…"
+        run_id = str(time.time_ns())
         subprocess.run(
             [
                 "docker", "compose", "exec", "-T", "jobmanager", "./bin/flink", "run", "-d",
+<<<<<<< HEAD
                 "-c", "com.tryflink.ClicksPerMinuteJob", "/opt/flink/jobs/clicks-per-minute-job.jar",
+=======
+                "-c", "com.tryflink.ClicksPerMinuteJob", "/opt/flink/jobs/try-flink-job.jar", run_id,
+>>>>>>> f4b2814 (Fix dashboards such that they are disjoint)
             ],
             cwd=ROOT,
             check=True,
@@ -94,7 +99,7 @@ def start_stack():
         )
         simulator = run_command(
             ["python3", "run-sim.py"],
-            env={**os.environ, "SIM_CONTROL_FILE": str(CONTROL_FILE), "SIM_METRICS_FILE": str(METRICS_FILE)},
+            env={**os.environ, "SIM_RUN_ID": run_id, "SIM_CONTROL_FILE": str(CONTROL_FILE), "SIM_METRICS_FILE": str(METRICS_FILE)},
         )
         state["message"] = "Traffic is running"
 
@@ -128,7 +133,10 @@ def dashboards():
 def dashboard_data(name):
     if name not in {"application", "kafka", "flink", "windowing", "fault-tolerance", "correctness"}:
         return jsonify({"error": "Unknown dashboard"}), 404
-    return jsonify(dashboard_snapshot(name))
+    minute = request.args.get("minute", type=int)
+    if "minute" in request.args and (minute is None or not 0 <= minute <= 253402300740000 or minute % 60000):
+        return jsonify({"error": "Expected an event-time minute in epoch milliseconds"}), 400
+    return jsonify(dashboard_snapshot(name, minute))
 
 
 @app.get("/api/status")

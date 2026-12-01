@@ -70,10 +70,23 @@ View the six read-only observability dashboards: http://localhost:5000/dashboard
 
 The traffic chart is available within the control panel: http://localhost:5000.
 
-Some experiment metrics are not emitted by the current pipeline. The windowing dashboard shows watermarks when Flink exports them and identifies unavailable active-window and late-event counters; the fault-tolerance dashboard reports that checkpointing is disabled; and the correctness dashboard distinguishes producer delivery counts from result correctness. FakeDB discards acknowledged output rows, so the current setup cannot compare expected and actual per-video window aggregates or audit event IDs.
+| Dashboard | What it measures |
+| --- | --- |
+| Application | Generated click rate, delivered clicks and received click counts by video/minute, clicks in fired windows, generator-to-result latency and FakeDB write latency. |
+| Kafka | Topic production by partition, broker ingress, partition high watermarks and committed offsets for `flink-analysis-group`. Group lag updates when offsets are committed. |
+| Flink execution | Task chains and their upstream inputs, operator rates, parallelism, per-subtask busy/idle/backpressured time, worker JVM CPU/heap and slots. |
+| Windowing | Input/output watermarks, active video windows touched in the current task attempts, late clicks accepted or dropped, and event, firing and receipt timestamps. |
+| Fault tolerance | Checkpoint history, restore and restart metrics. During an observed failure the tab times the first sample with all tasks running and the first with zero reported source backlog. Checkpointing is off by default. |
+| Correctness | Per-video counts for a selected UTC minute. Shows missing, duplicate, unexpected and mismatched output, including equal-count groups with different event-ID checksums. |
+
+Restart the Flask app and start a fresh run from the control panel after upgrading. Each run has its own ID. The instrumented job uses the SQL Kafka source and a Flink DataStream tumbling window with the same one-minute count and ten-second watermark delay as the SQL example. This gives access to window firings and late side outputs. The control-panel job no longer uses the SQL aggregation planner's mini-batch settings. The standalone SQL Client example still prints to its own result viewer.
+
+The simulator batches acknowledged input counts into a local SQLite file. FakeDB separately batches aggregate receipts and late-drop counts into a SQLite file inside its container. Each keeps one summary per video/minute for the latest run. Raw click payloads are discarded. These summaries are experiment measurements, not a durable transactional sink. They add disk writes, a small amount of Flink state per active window, and a sink progress message for each advancing watermark. The browser requests one minute of audit data at a time. Flink's native metrics can update more slowly than the browser polls.
+
+Correctness waits for all planned delivery callbacks for the selected minute and for the single sink's watermark to pass its end. An unbounded Kafka source may leave the last minute open after the simulator finishes. Expected counts exclude drops reported by the window operator. A 32-bit event-ID checksum flags possible membership or window-assignment errors, but cannot identify individual missing clicks or rule out collisions. The end-to-end latency starts at the first click generated for the latest received aggregate. Convergence starts at the last input's generation and ends when the matching result or final late-drop report arrives.
 
 # How to run the tests
- - `python3 -m unittest test_traffic_metrics test_simulation_clock test_simulator_producer`
+ - `python3 -m unittest test_traffic_metrics test_simulation_clock test_simulator_producer test_dashboard_audit`
  - `node test_traffic_chart.cjs`
 
 # Files

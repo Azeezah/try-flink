@@ -132,11 +132,11 @@ class SimulatorProducerTests(unittest.TestCase):
         producer = FakeProducer()
         _, totals, _ = self.run_simulator(producer)
 
-        expected = [
-            ('youtube-clicks', json.dumps({'videoid': video, 'timestamp': timestamp}).encode('utf-8'))
-            for video, timestamp in ROWS
-        ]
-        self.assertEqual(producer.accepted, expected)
+        payloads = [json.loads(value) for topic, value in producer.accepted if topic == 'youtube-clicks']
+        self.assertEqual([(row['videoid'], row['timestamp']) for row in payloads], list(ROWS))
+        self.assertEqual([row['event_id'] for row in payloads], [1, 2])
+        self.assertEqual(len({row['run_id'] for row in payloads}), 1)
+        self.assertTrue(all(row['generated_ms'] > 0 for row in payloads))
         self.assertEqual(totals, {'attempted': 2, 'acked': 2, 'errors': 0})
         self.assertEqual(producer.flush_count, 1)
         self.assertEqual(producer.pending_at_flush, 2)

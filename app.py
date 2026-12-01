@@ -85,11 +85,7 @@ def start_stack():
         subprocess.run(
             [
                 "docker", "compose", "exec", "-T", "jobmanager", "./bin/flink", "run", "-d",
-<<<<<<< HEAD
-                "-c", "com.tryflink.ClicksPerMinuteJob", "/opt/flink/jobs/clicks-per-minute-job.jar",
-=======
-                "-c", "com.tryflink.ClicksPerMinuteJob", "/opt/flink/jobs/try-flink-job.jar", run_id,
->>>>>>> f4b2814 (Fix dashboards such that they are disjoint)
+                "-c", "com.tryflink.ClicksPerMinuteJob", "/opt/flink/jobs/clicks-per-minute-job.jar", run_id,
             ],
             cwd=ROOT,
             check=True,

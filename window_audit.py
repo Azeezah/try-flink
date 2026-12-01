@@ -34,6 +34,12 @@ class WindowAudit:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.executescript(SCHEMA)
+        # Earlier runs stored counts before the event-ID checksum was introduced.
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            columns = {row[1] for row in self.db.execute("PRAGMA table_info(windows)")}
+            if "fingerprint" not in columns:
+                self.db.execute("ALTER TABLE windows ADD COLUMN fingerprint INTEGER")
         current = self.db.execute("SELECT id FROM run").fetchone()
         self.run = current[0] if current else ""
         self.pending = {}
@@ -79,7 +85,8 @@ class WindowAudit:
     def flush(self):
         with self.lock, self.db:
             self.db.executemany("""
-                INSERT INTO windows VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO windows (minute, video, clicks, outputs, late, first_ms, last_ms, fired_ms, fingerprint)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(minute, video) DO UPDATE SET
                 clicks=clicks+excluded.clicks, outputs=outputs+excluded.outputs,
                 late=late+excluded.late, first_ms=min(first_ms,excluded.first_ms),

@@ -77,6 +77,8 @@ def poll_deliveries():
     """Keep acknowledgements flowing even while simulation time is paused."""
     while not delivery_stop.is_set():
         producer.poll(0.1)
+        if time.monotonic() - audit.last_flush >= 1:
+            audit.flush()
 
 
 def write_metrics():
@@ -84,13 +86,17 @@ def write_metrics():
     with open(METRICS_FILE, 'wb') as metrics_file:
         metrics_file.write(HEADER)
         metrics_file.flush()
-        while not metrics_stop.wait(1):
-            audit.flush()
+        while True:
+            # Complete the last one-second bucket even for a very short replay.
+            time.sleep(1)
             with metrics_lock:
                 sample = dict(metrics)
                 metrics.update(attempted=0, acked=0, errors=0)
+                finished = metrics_stop.is_set()
             metrics_file.write(pack_sample(sample, time.time()))
             metrics_file.flush()
+            if finished:
+                break
 
 
 def read_control():

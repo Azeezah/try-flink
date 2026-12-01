@@ -431,7 +431,8 @@ def _comparison(minute):
             status = "Unexpected output"
         elif wanted != received:
             status = "Count mismatch"
-        elif source.get("fingerprint", 0) != sink.get("fingerprint", 0):
+        elif (source.get("fingerprint") is not None and sink.get("fingerprint") is not None
+              and source["fingerprint"] != sink["fingerprint"]):
             status = "Event IDs differ"
         else:
             status = "Matched"

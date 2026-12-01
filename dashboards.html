@@ -102,7 +102,7 @@
       </div>
       <article class="card"><label>Event minute (UTC) <input type="datetime-local" id="app-minute"></label> <button class="quiet-button" type="button" id="app-live">Latest</button> <span id="app-period"></span></article>
       <div class="grid two">
-        <article class="card"><h3>Generated and delivered traffic</h3><canvas id="app-traffic-chart" class="chart" aria-label="Traffic rates chart"></canvas><div id="app-traffic-legend" class="chart-legend"></div><p class="chart-note">One sample per second from the simulator; a delivery acknowledgement does not confirm aggregate correctness.</p></article>
+        <article class="card"><h3>Generated and delivered traffic</h3><canvas id="app-traffic-chart" class="chart" aria-label="Traffic rates chart"></canvas><div id="app-traffic-legend" class="chart-legend"></div><p id="app-traffic-note" class="chart-note">Waiting for traffic samples.</p></article>
       <article class="card"><h3>Clicks per video for the selected minute</h3><div class="table-wrap" id="app-videos"></div></article>
       </div><article class="card"><h3>Clicks in fired windows</h3>
         <strong class="kpi-value" id="app-processed">—</strong><p>Across all minutes in the current window task attempts.</p></article>
@@ -248,7 +248,10 @@
           const hasTimeRange = times?.length === pts.length && Number.isFinite(firstTime) && Number.isFinite(lastTime) && lastTime > firstTime;
           const progress = pts.length < 2 ? .5 : hasTimeRange ? (times[i] - firstTime) / (lastTime - firstTime) : i / (pts.length - 1);
           const x = left + plotW * progress; const y = top + plotH * (1 - (v - min) / span);
-          if (drawing) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+          if (pts.length === 1) {
+            ctx.fillStyle = ctx.strokeStyle;
+            ctx.fillRect(x - 2, y - 2, 4, 4);
+          } else if (drawing) ctx.lineTo(x, y); else ctx.moveTo(x, y);
           drawing = true;
         }); ctx.stroke();
       });
@@ -279,6 +282,7 @@
       const lat = db.write_latency_percentiles_ms || {};
       table('app-sink-stats', ['Writes / s (60 s)','Write p50 (ms)','Write p95 (ms)','Write p99 (ms)'],
         db.available ? [[fmtRate(db.writes_per_second_60s),fmt(lat.p50,2),fmt(lat.p95,2),fmt(lat.p99,2)]] : [], 'FakeDB is unavailable.');
+      text('app-traffic-note', samples.length ? 'One sample per second from the simulator.' : 'Waiting for traffic samples.');
       drawChart('app-traffic-chart', 'app-traffic-legend', [
         {label:'Expected', color:colors[3], values:samples.map(s => s.expected), times:samples.map(s => s.time * 1000)},
         {label:'Producer attempted', color:colors[1], values:samples.map(s => s.attempted), times:samples.map(s => s.time * 1000)},

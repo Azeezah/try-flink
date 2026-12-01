@@ -117,8 +117,8 @@ class SimulatorProducerTests(unittest.TestCase):
             finally:
                 os.chdir(previous_directory)
 
-            # Include any periodic samples if a slow test machine crossed a tick.
-            totals = {name: namespace['metrics'][name] for name in ('attempted', 'acked', 'errors')}
+            # Both charts read the file, including for runs shorter than a sampling tick.
+            totals = dict.fromkeys(('attempted', 'acked', 'errors'), 0)
             contents = metrics_path.read_bytes()
             self.assertEqual(contents[:len(HEADER)], HEADER)
             for offset in range(len(HEADER), len(contents), RECORD.size):

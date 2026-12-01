@@ -2,6 +2,7 @@
 from io import BytesIO
 import importlib.util
 import json
+import sqlite3
 from pathlib import Path
 import tempfile
 import unittest
@@ -87,6 +88,30 @@ class DashboardTests(unittest.TestCase):
         with patch.object(observability, "_get_text", return_value=(metrics,None)), \
              patch.object(observability, "_committed_offsets", return_value={0:None}):
             self.assertIsNone(observability.dashboard_snapshot("kafka")["broker"]["partitions"][0]["lag"])
+
+    def test_upgrade_preserves_legacy_counts_and_writes_new_checksums(self):
+        path = self.root / "legacy.sqlite"
+        db = sqlite3.connect(path)
+        db.executescript("""
+            CREATE TABLE run (id TEXT PRIMARY KEY);
+            INSERT INTO run VALUES ('123');
+            CREATE TABLE windows (
+                minute INTEGER, video TEXT, clicks INTEGER, outputs INTEGER, late INTEGER,
+                first_ms INTEGER, last_ms INTEGER, fired_ms INTEGER, PRIMARY KEY (minute, video)
+            ) WITHOUT ROWID;
+            INSERT INTO windows VALUES (60000, 'old', 3, 0, 0, 10, 15, 0);
+        """)
+        db.close()
+
+        audit = WindowAudit(path)
+        self.addCleanup(audit.db.close)
+        audit.record("123", 60000, "old", 1, 0, 0, 20, fingerprint=1)
+        audit.record("123", 60000, "new", 2, 0, 0, 20, fingerprint=42)
+        audit.flush()
+        rows = {row["video"]: row for row in read_minute(path, 60000)["rows"]}
+        self.assertEqual(rows["old"]["clicks"], 4)
+        self.assertIsNone(rows["old"]["fingerprint"])
+        self.assertEqual(rows["new"]["fingerprint"], 42)
 
     def test_membership_hash(self):
         self.assertEqual(event_fingerprint(1), 1364076727)

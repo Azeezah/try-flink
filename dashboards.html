@@ -20,6 +20,7 @@
     .header-links a,.quiet-button { display:inline-flex; align-items:center; min-height:34px; padding:0 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); text-decoration:none; font:inherit; }
     .statusbar { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; align-items:center; padding:12px 14px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--muted); margin-bottom:16px; }
     .statusbar strong { color:var(--ink); font-weight:650; }
+    .last-updated { font-variant-numeric:tabular-nums; }
     .status-indicators { display:flex; gap:12px; flex-wrap:wrap; }
     .dot-label { display:inline-flex; align-items:center; gap:6px; }
     .dot { width:8px; height:8px; border-radius:50%; background:#acb6ba; }
@@ -75,7 +76,7 @@
     </header>
 
     <div class="statusbar">
-      <span><strong id="refresh-state">Waiting for a dashboard</strong><span id="last-updated"></span></span>
+      <span><strong id="refresh-state">Waiting for a dashboard</strong><span id="last-updated" class="last-updated"></span></span>
       <div class="status-indicators" aria-label="Service status">
         <span class="dot-label"><i id="flink-dot" class="dot"></i> Flink</span>
         <span class="dot-label"><i id="kafka-dot" class="dot"></i> Kafka metrics</span>
@@ -456,15 +457,16 @@
 
     async function refresh() {
       if (state.busy || document.hidden) return;
-      state.busy = true; const requested = state.active; $('refresh-state').textContent = 'Sampling selected dashboard…';
+      state.busy = true; const requested = state.active;
       try {
         const response = await fetch(`/api/dashboards/${requested}${minuteQuery(requested)}`, {cache:'no-store'});
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Dashboard request failed');
         if (requested === state.active) {
           renderers[requested](data);
-          $('refresh-state').textContent = 'Live';
-          $('last-updated').textContent = ` · updated ${new Date(data.sampled_at * 1000).toLocaleTimeString()}`;
+          if ($('refresh-state').textContent !== 'Live') $('refresh-state').textContent = 'Live';
+          const updated = ` · updated ${new Date(data.sampled_at * 1000).toLocaleTimeString()}`;
+          if ($('last-updated').textContent !== updated) $('last-updated').textContent = updated;
         }
       } catch (error) {
         $('refresh-state').textContent = `Dashboard data unavailable · ${error.message}`;

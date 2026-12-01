@@ -17,10 +17,18 @@ python3 app.py
 
 Then open http://localhost:5000, and click the play button.  This will run the docker and start the traffic.
 
+# Architecture
+
+click-simulator → kafka → flink → fakeDB
+
 # How to run it manually
 
-## 1. Start the flink and kafka inside of docker
-Start the docker desktop app then run `docker compose up -d`.
+## 1. Start the services
+Start Docker Desktop, then run:
+
+```sh
+docker compose up -d
+```
 <br>
 <br>To restart it: `docker compose down && docker compose up -d`
 <br>And clean restart: `docker compose down --remove-orphans && docker compose up -d`
@@ -33,13 +41,13 @@ Run `python3 run-sim.py`
 
 ## 4. Get flink to consume the data from Kafka
 
-The query lives in [`sql/clicks-per-minute.sql`](sql/clicks-per-minute.sql) which is mirrored into the docker container.  Run it like this:
+The aggregation query is in [`sql/clicks-per-minute.sql`](sql/clicks-per-minute.sql). Edit that file as needed, then run it with Flink's SQL Client:
 
 ```sh
 docker compose exec jobmanager ./bin/sql-client.sh -f /opt/flink/sql/clicks-per-minute.sql
 ```
 
-The output is clicks **per video per simulated minute**.
+The SQL Client displays clicks **per video per simulated minute**.
 
 For an interactive SQL prompt instead:
 
@@ -56,6 +64,8 @@ View Flink's web dashboard: http://localhost:8081
 
 View Kafka's web dashboard: http://localhost:8080/overview
 
+View FakeDB's metrics: http://localhost:8090/metrics
+
 The traffic chart is available within the control panel: http://localhost:5000.
 
 # How to run the tests
@@ -63,8 +73,10 @@ The traffic chart is available within the control panel: http://localhost:5000.
  - `node test_traffic_chart.cjs`
 
 # Files
- - `sql/clicks-per-minute.sql` - This contains the clicks-per-minute query in flinkSQL.
- - `docker-compose.yml` - This describes and configures a kafka and a flink instance.
+ - `sql/clicks-per-minute.sql` - This contains the clicks-per-minute aggregation query.
+ - `docker-compose.yml` - This describes and configures Kafka, Flink, and FakeDB.
+ - `flink-jobs/` - This contains the Java Flink job `clicks-per-minute-job.jar` that aggregates the clicks and writes them to FakeDB.
+ - `fake-db/fake_db.py` - This simulates write latency, discards acknowledged records, and exposes metrics.
  - `generate-fake-clicks-data.py` - This creates `youtube-clicks.csv` with the columns `videoid` and `timestamp`.
  - `youtube-clicks.csv` - This contains the generated fake click data.
  - `run-sim.py` - This sends the clicks to the kafka, respecting the timestamps for each event.

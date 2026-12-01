@@ -4,7 +4,10 @@ services:
     depends_on:
       kafka-init:
         condition: service_completed_successfully
+      fake-db:
+        condition: service_healthy
     volumes:
+      - ./flink-jobs/target:/opt/flink/jobs:ro
       - ./sql:/opt/flink/sql:ro
     ports:
       - "8081:8081"
@@ -39,6 +42,25 @@ services:
         jobmanager.rpc.address: jobmanager
         taskmanager.numberOfTaskSlots: 100
         cluster.registration.timeout: 5 min
+
+  fake-db:
+    image: python:3.12-slim
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    volumes:
+      - ./fake-db/fake_db.py:/app/fake_db.py:ro
+    command: ["python", "-u", "/app/fake_db.py"]
+    environment:
+      FAKE_DB_WRITE_DELAY_MS: ${FAKE_DB_WRITE_DELAY_MS:-0}
+    ports:
+      - "8090:8090"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 2s
 
   kafka:
     image: docker.redpanda.com/redpandadata/redpanda:v23.2.1
@@ -85,5 +107,18 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
+
+  job-builder:
+    image: maven:3.9.9-eclipse-temurin-11
+    profiles: ["build"]
+    working_dir: /src
+    entrypoint: ["mvn"]
+    command: ["-B", "-q", "-DskipTests", "package"]
+    volumes:
+      - ./flink-jobs:/src
+      - flink-maven-cache:/root/.m2
+
+volumes:
+  flink-maven-cache:
 
 

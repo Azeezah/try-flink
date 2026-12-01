@@ -1,5 +1,4 @@
--- Print streaming results when running this file with sql-client.sh -f.
-SET 'sql-client.execution.result-mode' = 'tableau';
+-- SQL script for running the clicks-per-minute aggregation in Flink's SQL Client.
 SET 'pipeline.name' = 'clicks-per-minute';
 
 -- Buffer records to reduce aggregation overhead (these do not configure slots).

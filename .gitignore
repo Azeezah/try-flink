@@ -7,3 +7,4 @@ flink-jobs/target/
 node_modules/
 frontend/node_modules/
 frontend/.npm-cache/
+static/app/

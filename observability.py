@@ -14,7 +14,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-from window_audit import read_minute
+from window_audit import read_minute, read_minute_bounds
 from traffic_metrics import HEADER, RECORD, read_recent
 
 
@@ -445,6 +445,7 @@ def _comparison(minute):
                      "convergence_ms": max(0, sink["last_ms"] - source["last_ms"])
                          if status == "Matched" and source and sink else None})
     return {"run": expected["run"], "minute": minute, "closed": closed, "rows": rows,
+            "minute_bounds": read_minute_bounds(path),
             "comparable": same_run, "message": (f"FakeDB audit unavailable ({error})" if error else
             "Waiting for this run at FakeDB." if not same_run else
             "Sink watermark passed the end of this minute." if closed else

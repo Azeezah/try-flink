@@ -114,3 +114,16 @@ def read_minute(path, minute=None, before=None):
         planned = db.execute("SELECT finished FROM planned WHERE minute=?", (minute,)).fetchone()
         complete = bool(planned[0]) if planned else bool(db.execute("SELECT 1 FROM planned LIMIT 1").fetchone())
         return {"run": run[0], "input_complete": complete, "minute": minute, "rows": [dict(row) for row in rows]}
+
+
+def read_minute_bounds(path):
+    """Return the first and last event minutes planned or observed in this run."""
+    if not Path(path).is_file():
+        return {"min": None, "max": None}
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        row = db.execute("""
+            SELECT min(minute), max(minute) FROM (
+                SELECT minute FROM planned UNION ALL SELECT minute FROM windows
+            )
+        """).fetchone()
+        return {"min": row[0], "max": row[1]}

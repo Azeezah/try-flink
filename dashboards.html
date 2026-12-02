@@ -37,6 +37,12 @@
     .two { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .three { grid-template-columns:repeat(3,minmax(0,1fr)); }
     .card { min-width:0; border:1px solid var(--line); border-radius:11px; background:var(--surface); padding:16px; box-shadow:0 1px 2px #263b4310; }
+    .minute-picker { display:grid; grid-template-columns:auto minmax(120px,1fr) auto auto; align-items:center; gap:12px; }
+    .minute-picker label { font-weight:600; white-space:nowrap; }
+    .minute-picker input[type="range"] { width:100%; accent-color:#2878bd; }
+    .minute-value { color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .minute-status { grid-column:1/-1; }
+    @media(max-width:640px) { .minute-picker { grid-template-columns:1fr auto; gap:8px 12px; } .minute-picker label { grid-column:1/-1; } .minute-picker input[type="range"] { grid-column:1/-1; grid-row:2; } .minute-status { grid-column:1/-1; } }
     .kpi-label { display:block; color:var(--muted); font-size:12px; }
     .kpi-value { display:block; margin-top:5px; font-size:25px; font-weight:700; letter-spacing:-.025em; overflow-wrap:anywhere; }
     .kpi-foot { display:block; margin-top:4px; color:var(--muted); font-size:11px; }
@@ -130,7 +136,7 @@
         <article class="card"><span class="kpi-label">Clicks in received results</span><strong class="kpi-value" id="app-received">—</strong><span class="kpi-foot">Sum of aggregate counts for this minute</span></article>
         <article class="card"><span class="kpi-label">End-to-end latency</span><strong class="kpi-value" id="app-e2e">—</strong><span class="kpi-foot">First click generated to receipt of its aggregate · latest output</span></article>
       </div>
-      <article class="card"><label>Event minute (UTC) <input type="datetime-local" id="app-minute"></label> <button class="quiet-button" type="button" id="app-live">Latest</button> <span id="app-period"></span></article>
+      <article class="card minute-picker"><label for="app-minute">Event minute (UTC)</label><input type="range" id="app-minute" step="60000" aria-label="Select event minute"><button class="quiet-button" type="button" id="app-live">Latest</button><output class="minute-value" id="app-minute-value" for="app-minute">Waiting for data</output><span id="app-period" hidden></span></article>
       <div class="grid two">
         <article class="card"><h3>Generated and delivered traffic</h3><canvas id="app-traffic-chart" class="chart" aria-label="Traffic rates chart"></canvas><div id="app-traffic-legend" class="chart-legend"></div><p id="app-traffic-note" class="chart-note">Waiting for traffic samples.</p></article>
       <article class="card"><h3>Clicks per video for the selected minute</h3><div class="table-wrap" id="app-videos"></div></article>
@@ -216,7 +222,7 @@
 
     <section class="view" id="view-correctness" role="tabpanel" hidden>
       <div class="view-heading"><div><h2>Correctness</h2><p>Compare independently counted Kafka deliveries with the aggregate rows that reached FakeDB for the same run, video and minute.</p></div></div>
-      <article class="card"><label>Event minute (UTC) <input type="datetime-local" id="correct-minute"></label> <button class="quiet-button" type="button" id="correct-live">Latest</button> <span id="correct-period"></span><p id="correct-status"></p></article>
+      <article class="card minute-picker"><label for="correct-minute">Event minute (UTC)</label><input type="range" id="correct-minute" step="60000" aria-label="Select event minute"><button class="quiet-button" type="button" id="correct-live">Latest</button><output class="minute-value" id="correct-minute-value" for="correct-minute">Waiting for data</output><p class="minute-status" id="correct-status"></p><span id="correct-period" hidden></span></article>
       <div class="grid kpis">
         <article class="card"><span class="kpi-label">Matched groups</span><strong class="kpi-value" id="correct-matched">—</strong><span class="kpi-foot">Selected closed minute</span></article>
         <article class="card"><span class="kpi-label">Missing groups</span><strong class="kpi-value" id="correct-missing">—</strong><span class="kpi-foot">Expected a result and received none</span></article>
@@ -238,6 +244,7 @@
     const HISTORY_WINDOW_MS = 30_000;
     const histories = {kafka: [], flink: [], windowing: [], 'fault-tolerance': [], correctness: []};
     const state = {active: 'application', timer: null, busy: false, watermarkBase: null};
+    const selectedMinutes = {app: null, correct: null};
     const colors = ['#527ba2', '#b26767', '#6d9b78', '#9b83bd'];
 
     function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])); }
@@ -312,6 +319,7 @@
       setServices(data);
       const samples = data.traffic || [], latest = samples.at(-1), db = data.fake_db || {};
       const comparison = data.comparison, rows = comparison.rows;
+      renderMinutePicker('app', comparison);
       text('app-processed',fmt(data.fired_clicks));
       text('app-period', period(comparison));
       text('app-generated', fmtRate(latest?.attempted));
@@ -471,6 +479,7 @@
     function renderCorrectness(data) {
       setServices(data);
       const comparison = data.comparison, rows = comparison.rows;
+      renderMinutePicker('correct', comparison);
       text('correct-period', period(comparison));
       text('correct-status', comparison.message);
       const count = status => rows.filter(r => r.status === status).length;
@@ -486,13 +495,37 @@
     function period(comparison) {
       return comparison.minute == null ? comparison.message : new Date(comparison.minute).toISOString().slice(0,16).replace('T',' ') + ' UTC';
     }
+    function renderMinutePicker(prefix, comparison) {
+      const slider = $(`${prefix}-minute`), output = $(`${prefix}-minute-value`);
+      const bounds = comparison.minute_bounds || {};
+      const min = bounds.min ?? bounds.max ?? comparison.minute;
+      const max = bounds.max ?? comparison.minute;
+      if (min == null || max == null) {
+        slider.disabled = true;
+        output.textContent = 'No event minutes yet';
+        return;
+      }
+      slider.disabled = false;
+      slider.min = min;
+      slider.max = max;
+      if (selectedMinutes[prefix] == null) selectedMinutes[prefix] = comparison.minute ?? max;
+      selectedMinutes[prefix] = Math.max(min, Math.min(max, selectedMinutes[prefix]));
+      slider.value = selectedMinutes[prefix];
+      output.textContent = new Date(Number(slider.value)).toISOString().slice(0,16).replace('T',' ') + ' UTC';
+    }
     function minuteQuery(view) {
       const prefix = {application:'app',correctness:'correct'}[view];
-      const value = prefix && $(prefix + '-minute').value;
-      return value ? '?minute=' + Date.parse(value + ':00Z') : '';
+      const value = prefix && selectedMinutes[prefix];
+      return value == null ? '' : '?minute=' + value;
     }
     for (const prefix of ['app','correct']) {
-      $(prefix + '-live').onclick = () => { $(prefix + '-minute').value = ''; refresh(); };
+      const slider = $(`${prefix}-minute`);
+      slider.addEventListener('input', () => {
+        selectedMinutes[prefix] = Number(slider.value);
+        $(`${prefix}-minute-value`).textContent = new Date(selectedMinutes[prefix]).toISOString().slice(0,16).replace('T',' ') + ' UTC';
+      });
+      slider.addEventListener('change', refresh);
+      $(`${prefix}-live`).onclick = () => { selectedMinutes[prefix] = null; refresh(); };
     }
     const renderers = {application:renderApplication,kafka:renderKafka,flink:renderFlink,windowing:renderWindowing,'fault-tolerance':renderFaultTolerance,correctness:renderCorrectness};
 

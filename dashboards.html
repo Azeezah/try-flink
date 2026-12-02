@@ -40,7 +40,9 @@
     .minute-picker { display:grid; grid-template-columns:auto minmax(120px,1fr) auto auto; align-items:center; gap:12px; }
     .minute-picker label { font-weight:600; white-space:nowrap; }
     .minute-picker input[type="range"] { width:100%; accent-color:#2878bd; }
-    .minute-value { color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .minute-value { border:0; padding:4px 0; background:transparent; color:var(--muted); font:inherit; font-variant-numeric:tabular-nums; white-space:nowrap; cursor:pointer; text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; }
+    .minute-editor { width:190px; padding:6px; border:1px solid var(--line); border-radius:7px; font:inherit; font-variant-numeric:tabular-nums; }
+    .minute-editor[hidden] { display:none; }
     .minute-status { grid-column:1/-1; }
     @media(max-width:640px) { .minute-picker { grid-template-columns:1fr auto; gap:8px 12px; } .minute-picker label { grid-column:1/-1; } .minute-picker input[type="range"] { grid-column:1/-1; grid-row:2; } .minute-status { grid-column:1/-1; } }
     .kpi-label { display:block; color:var(--muted); font-size:12px; }
@@ -136,7 +138,7 @@
         <article class="card"><span class="kpi-label">Clicks in received results</span><strong class="kpi-value" id="app-received">—</strong><span class="kpi-foot">Sum of aggregate counts for this minute</span></article>
         <article class="card"><span class="kpi-label">End-to-end latency</span><strong class="kpi-value" id="app-e2e">—</strong><span class="kpi-foot">First click generated to receipt of its aggregate · latest output</span></article>
       </div>
-      <article class="card minute-picker"><label for="app-minute">Event minute (UTC)</label><input type="range" id="app-minute" step="60000" aria-label="Select event minute"><button class="quiet-button" type="button" id="app-live">Latest</button><output class="minute-value" id="app-minute-value" for="app-minute">Waiting for data</output><span id="app-period" hidden></span></article>
+      <article class="card minute-picker"><label for="app-minute">Event minute (UTC)</label><input type="range" id="app-minute" step="60000" aria-label="Select event minute"><button class="quiet-button" type="button" id="app-live">Latest</button><button class="minute-value" type="button" id="app-minute-value" aria-label="Edit selected event minute">Waiting for data</button><input class="minute-editor" type="text" id="app-minute-editor" inputmode="numeric" placeholder="YYYY-MM-DD HH:mm" aria-label="Edit event minute in UTC" hidden><span id="app-period" hidden></span></article>
       <div class="grid two">
         <article class="card"><h3>Generated and delivered traffic</h3><canvas id="app-traffic-chart" class="chart" aria-label="Traffic rates chart"></canvas><div id="app-traffic-legend" class="chart-legend"></div><p id="app-traffic-note" class="chart-note">Waiting for traffic samples.</p></article>
       <article class="card"><h3>Clicks per video for the selected minute</h3><div class="table-wrap" id="app-videos"></div></article>
@@ -222,7 +224,7 @@
 
     <section class="view" id="view-correctness" role="tabpanel" hidden>
       <div class="view-heading"><div><h2>Correctness</h2><p>Compare independently counted Kafka deliveries with the aggregate rows that reached FakeDB for the same run, video and minute.</p></div></div>
-      <article class="card minute-picker"><label for="correct-minute">Event minute (UTC)</label><input type="range" id="correct-minute" step="60000" aria-label="Select event minute"><button class="quiet-button" type="button" id="correct-live">Latest</button><output class="minute-value" id="correct-minute-value" for="correct-minute">Waiting for data</output><p class="minute-status" id="correct-status"></p><span id="correct-period" hidden></span></article>
+      <article class="card minute-picker"><label for="correct-minute">Event minute (UTC)</label><input type="range" id="correct-minute" step="60000" aria-label="Select event minute"><button class="quiet-button" type="button" id="correct-live">Latest</button><button class="minute-value" type="button" id="correct-minute-value" aria-label="Edit selected event minute">Waiting for data</button><input class="minute-editor" type="text" id="correct-minute-editor" inputmode="numeric" placeholder="YYYY-MM-DD HH:mm" aria-label="Edit event minute in UTC" hidden><p class="minute-status" id="correct-status"></p><span id="correct-period" hidden></span></article>
       <div class="grid kpis">
         <article class="card"><span class="kpi-label">Matched groups</span><strong class="kpi-value" id="correct-matched">—</strong><span class="kpi-foot">Selected closed minute</span></article>
         <article class="card"><span class="kpi-label">Missing groups</span><strong class="kpi-value" id="correct-missing">—</strong><span class="kpi-foot">Expected a result and received none</span></article>
@@ -496,22 +498,25 @@
       return comparison.minute == null ? comparison.message : new Date(comparison.minute).toISOString().slice(0,16).replace('T',' ') + ' UTC';
     }
     function renderMinutePicker(prefix, comparison) {
-      const slider = $(`${prefix}-minute`), output = $(`${prefix}-minute-value`);
+      const slider = $(`${prefix}-minute`), output = $(`${prefix}-minute-value`), editor = $(`${prefix}-minute-editor`);
       const bounds = comparison.minute_bounds || {};
       const min = bounds.min ?? bounds.max ?? comparison.minute;
       const max = bounds.max ?? comparison.minute;
       if (min == null || max == null) {
         slider.disabled = true;
+        output.disabled = true;
         output.textContent = 'No event minutes yet';
         return;
       }
       slider.disabled = false;
+      output.disabled = false;
       slider.min = min;
       slider.max = max;
       if (selectedMinutes[prefix] == null) selectedMinutes[prefix] = comparison.minute ?? max;
       selectedMinutes[prefix] = Math.max(min, Math.min(max, selectedMinutes[prefix]));
       slider.value = selectedMinutes[prefix];
       output.textContent = new Date(Number(slider.value)).toISOString().slice(0,16).replace('T',' ') + ' UTC';
+      if (editor.hidden) editor.value = new Date(Number(slider.value)).toISOString().slice(0,16).replace('T',' ');
     }
     function minuteQuery(view) {
       const prefix = {application:'app',correctness:'correct'}[view];
@@ -520,11 +525,35 @@
     }
     for (const prefix of ['app','correct']) {
       const slider = $(`${prefix}-minute`);
+      const timestamp = $(`${prefix}-minute-value`), editor = $(`${prefix}-minute-editor`);
       slider.addEventListener('input', () => {
         selectedMinutes[prefix] = Number(slider.value);
         $(`${prefix}-minute-value`).textContent = new Date(selectedMinutes[prefix]).toISOString().slice(0,16).replace('T',' ') + ' UTC';
       });
       slider.addEventListener('change', refresh);
+      const commitMinuteText = () => {
+        const match = editor.value.trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/);
+        if (!match) { editor.setCustomValidity('Enter UTC time as YYYY-MM-DD HH:mm.'); editor.reportValidity(); return false; }
+        const [, year, month, day, hour, minute] = match.map((part, i) => i ? Number(part) : part);
+        const candidate = Date.UTC(year, month - 1, day, hour, minute);
+        const date = new Date(candidate);
+        if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day || date.getUTCHours() !== hour || date.getUTCMinutes() !== minute || candidate < Number(slider.min) || candidate > Number(slider.max)) {
+          editor.setCustomValidity('Enter a valid UTC minute within the available data range.'); editor.reportValidity(); return false;
+        }
+        editor.setCustomValidity('');
+        selectedMinutes[prefix] = candidate;
+        slider.value = selectedMinutes[prefix];
+        timestamp.textContent = new Date(selectedMinutes[prefix]).toISOString().slice(0,16).replace('T',' ') + ' UTC';
+        editor.hidden = true;
+        refresh();
+        return true;
+      };
+      timestamp.onclick = () => { if (slider.disabled) return; editor.value = new Date(selectedMinutes[prefix]).toISOString().slice(0,16).replace('T',' '); timestamp.hidden = true; editor.hidden = false; editor.focus(); editor.select(); };
+      editor.addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); if (commitMinuteText()) timestamp.hidden = false; }
+        if (event.key === 'Escape') { editor.value = new Date(selectedMinutes[prefix]).toISOString().slice(0,16).replace('T',' '); editor.hidden = true; timestamp.hidden = false; }
+      });
+      editor.addEventListener('blur', () => { if (commitMinuteText()) timestamp.hidden = false; });
       $(`${prefix}-live`).onclick = () => { selectedMinutes[prefix] = null; refresh(); };
     }
     const renderers = {application:renderApplication,kafka:renderKafka,flink:renderFlink,windowing:renderWindowing,'fault-tolerance':renderFaultTolerance,correctness:renderCorrectness};

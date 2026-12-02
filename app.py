@@ -155,21 +155,31 @@ def db_delay():
         return jsonify(error="FakeDB is unavailable. Start the stack from Traffic controls."), 503
 
 
-@app.post("/api/faults/kill-taskmanager")
+@app.route("/api/faults/taskmanager", methods=["GET", "POST"])
 def kill_taskmanager():
-    if not request.is_json:
+    if request.method == "POST" and not request.is_json:
         return jsonify(error="Expected a JSON request"), 415
     try:
         with lock:
-            workers = subprocess.run(
-                ["docker", "compose", "ps", "--status", "running", "-q", "taskmanager"],
+            containers = subprocess.run(
+                ["docker", "compose", "ps", "--all", "-q", "taskmanager"],
                 cwd=ROOT, check=True, capture_output=True, text=True, timeout=10,
             ).stdout.splitlines()
-            if not workers:
-                return jsonify(error="No TaskManager is running in this stack."), 409
-            worker = workers[0]
-            subprocess.run(["docker", "kill", worker], cwd=ROOT, check=True, capture_output=True, text=True, timeout=10)
-        return jsonify(container_id=worker)
+            if not containers:
+                return jsonify(error="No TaskManager container exists. Start the stack from Traffic controls."), 409
+            worker = containers[0]
+            state_result = subprocess.run(
+                ["docker", "inspect", "--format", "{{.State.Status}}", worker],
+                cwd=ROOT, check=True, capture_output=True, text=True, timeout=10,
+            )
+            running = state_result.stdout.strip() == "running"
+            if request.method == "GET":
+                return jsonify(running=running, container_id=worker)
+            if running:
+                subprocess.run(["docker", "kill", worker], cwd=ROOT, check=True, capture_output=True, text=True, timeout=10)
+            else:
+                subprocess.run(["docker", "start", worker], cwd=ROOT, check=True, capture_output=True, text=True, timeout=10)
+        return jsonify(running=not running, container_id=worker)
     except subprocess.TimeoutExpired:
         return jsonify(error="Docker timed out. Check the worker in the Flink UI."), 504
     except subprocess.CalledProcessError as error:

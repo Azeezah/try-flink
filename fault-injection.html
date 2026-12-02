@@ -45,8 +45,8 @@
     </section>
     <section>
       <h2>Flink worker failure</h2>
-      <p>Send SIGKILL to one running TaskManager. If it’s the only worker, the job loses all its task slots.</p>
-      <button type="button" id="kill">Kill one TaskManager</button>
+      <p>Stop or restart the TaskManager container. If it’s the only worker, the job loses all its task slots while it’s stopped.</p>
+      <button type="button" id="kill">Checking TaskManager…</button>
       <p role="status" id="kill-status"></p>
     </section>
   </main>
@@ -58,6 +58,18 @@
     const retry = byId('retry');
     const kill = byId('kill');
     const killStatus = byId('kill-status');
+    let taskManagerRunning = null;
+    async function refreshTaskManager() {
+      try {
+        const data = await api('/api/faults/taskmanager');
+        taskManagerRunning = data.running;
+        kill.textContent = taskManagerRunning ? 'Stop TaskManager' : 'Start TaskManager';
+        killStatus.textContent = taskManagerRunning ? 'TaskManager is running.' : 'TaskManager is stopped.';
+      } catch (error) {
+        kill.textContent = 'TaskManager status unavailable';
+        killStatus.textContent = error.message;
+      }
+    }
     function showDelay(value) {
       const label = value === null ? '∞ (indefinite)' : Number(value).toLocaleString() + ' ms';
       delayValue.value = label;
@@ -102,21 +114,22 @@
 
     kill.onclick = async () => {
       kill.disabled = true;
-      killStatus.textContent = 'Stopping one TaskManager…';
+      killStatus.textContent = taskManagerRunning ? 'Stopping TaskManager…' : 'Starting TaskManager…';
       try {
-        const data = await api('/api/faults/kill-taskmanager', {
+        const data = await api('/api/faults/taskmanager', {
           method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}',
         });
-        const id = data.container_id.slice(0, 12);
-        const command = document.createElement('code');
-        command.textContent = 'docker start ' + id;
-        killStatus.replaceChildren('Killed TaskManager ' + id + '. Restart this worker with ', command, '.');
+        taskManagerRunning = data.running;
+        kill.textContent = taskManagerRunning ? 'Stop TaskManager' : 'Start TaskManager';
+        killStatus.textContent = taskManagerRunning ? 'TaskManager started.' : 'TaskManager stopped.';
       } catch (error) {
         killStatus.textContent = error.message;
       } finally {
         kill.disabled = false;
       }
     };
+
+    window.addEventListener('pageshow', refreshTaskManager);
   </script>
 </body>
 </html>

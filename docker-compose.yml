@@ -55,7 +55,7 @@ services:
     environment:
       FAKE_DB_WRITE_DELAY_MS: ${FAKE_DB_WRITE_DELAY_MS:-0}
     ports:
-      - "8090:8090"
+      - "127.0.0.1:8090:8090"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2)"]
       interval: 2s

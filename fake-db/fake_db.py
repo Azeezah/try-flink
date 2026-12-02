@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import threading
 import time
@@ -14,7 +15,8 @@ from window_audit import WindowAudit, read_minute
 from socketserver import StreamRequestHandler, ThreadingTCPServer
 
 
-WRITE_DELAY_SECONDS = max(0.0, float(os.getenv("FAKE_DB_WRITE_DELAY_MS", "0")) / 1000)
+write_delay_ms = max(0.0, float(os.getenv("FAKE_DB_WRITE_DELAY_MS", "0")))
+MAX_WRITE_DELAY_MS = max(1000, math.ceil(write_delay_ms))
 lock = threading.RLock()
 AUDIT_PATH = os.getenv("OUTPUT_AUDIT_PATH", "/tmp/click-output.sqlite")
 audit = None
@@ -41,6 +43,7 @@ def metrics_snapshot():
     now = time.time()
     current_second = int(now)
     with lock:
+        delay_ms = write_delay_ms
         window = last_window
         watermark = sink_watermark
         dropped = late_dropped
@@ -59,7 +62,7 @@ def metrics_snapshot():
         "watermark_ms": watermark,
         "late_dropped": dropped,
         "service": "FakeDB",
-        "write_delay_ms": WRITE_DELAY_SECONDS * 1000,
+        "write_delay_ms": delay_ms,
         "discarded_writes": writes,
         "writes_per_second_60s": recent_count / 60,
         "mean_write_latency_ms": (total_latency * 1000 / writes) if writes else 0,
@@ -105,8 +108,10 @@ class FakeDBRequestHandler(StreamRequestHandler):
                 self.wfile.write(b"OK\n")
                 continue
             began = time.monotonic()
-            if WRITE_DELAY_SECONDS:
-                time.sleep(WRITE_DELAY_SECONDS)
+            with lock:
+                delay_ms = write_delay_ms
+            if delay_ms:
+                time.sleep(delay_ms / 1000)
             now = time.time()
             with lock:
                 if value.get("kind") == "window":
@@ -137,6 +142,29 @@ class FakeDBTCPServer(ThreadingTCPServer):
 
 
 class MetricsHandler(BaseHTTPRequestHandler):
+    def send_delay(self):
+        with lock:
+            body = json.dumps({"write_delay_ms": write_delay_ms, "max_delay_ms": MAX_WRITE_DELAY_MS}).encode()
+        self.send_body(body, "application/json")
+
+    def do_PUT(self):
+        global write_delay_ms
+        url = urlsplit(self.path)
+        if url.path != "/write-delay":
+            self.send_error(404)
+            return
+        try:
+            value, = parse_qs(url.query, keep_blank_values=True).get("ms", [])
+            delay_ms = int(value)
+            if not 0 <= delay_ms <= MAX_WRITE_DELAY_MS:
+                raise ValueError
+        except ValueError:
+            self.send_error(400, f"Expected an integer from 0 to {MAX_WRITE_DELAY_MS} ms")
+            return
+        with lock:
+            write_delay_ms = delay_ms
+        self.send_delay()
+
     def do_GET(self):
         if self.path == "/health":
             body = b"ok"
@@ -144,6 +172,9 @@ class MetricsHandler(BaseHTTPRequestHandler):
         elif self.path == "/metrics":
             body = json.dumps(metrics_snapshot()).encode("utf-8")
             content_type = "application/json"
+        elif self.path == "/write-delay":
+            self.send_delay()
+            return
         elif urlsplit(self.path).path == "/audit":
             params = parse_qs(urlsplit(self.path).query)
             try:
@@ -165,6 +196,10 @@ class MetricsHandler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
             return
+
+        self.send_body(body, content_type)
+
+    def send_body(self, body, content_type):
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))

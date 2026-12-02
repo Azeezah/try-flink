@@ -9,10 +9,13 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 from flask import Flask, Response, jsonify, request, send_file
 
-from observability import dashboard_snapshot
+from observability import FAKEDB_URL, dashboard_snapshot
 from traffic_metrics import read_recent
 
 
@@ -123,6 +126,51 @@ def index():
 @app.get("/dashboards")
 def dashboards():
     return send_file(ROOT / "dashboards.html")
+
+
+@app.get("/fault-injection")
+def fault_injection():
+    return send_file(ROOT / "fault-injection.html")
+
+
+@app.route("/api/faults/db-delay", methods=["GET", "PUT"])
+def db_delay():
+    url = FAKEDB_URL + "/write-delay"
+    updating = request.method == "PUT"
+    if updating:
+        url += "?" + urlencode({"ms": request.args.getlist("ms")}, doseq=True)
+    try:
+        with urlopen(Request(url, method="PUT" if updating else "GET"), timeout=2) as response:
+            return jsonify(json.load(response))
+    except HTTPError as error:
+        if error.code == 400:
+            return jsonify(error=error.reason), 400
+        return jsonify(error=f"FakeDB returned HTTP {error.code}. Restart FakeDB to load the fault controls."), 502
+    except (OSError, ValueError):
+        return jsonify(error="FakeDB is unavailable. Start the stack from Traffic controls."), 503
+
+
+@app.post("/api/faults/kill-taskmanager")
+def kill_taskmanager():
+    if not request.is_json:
+        return jsonify(error="Expected a JSON request"), 415
+    try:
+        with lock:
+            workers = subprocess.run(
+                ["docker", "compose", "ps", "--status", "running", "-q", "taskmanager"],
+                cwd=ROOT, check=True, capture_output=True, text=True, timeout=10,
+            ).stdout.splitlines()
+            if not workers:
+                return jsonify(error="No TaskManager is running in this stack."), 409
+            worker = workers[0]
+            subprocess.run(["docker", "kill", worker], cwd=ROOT, check=True, capture_output=True, text=True, timeout=10)
+        return jsonify(container_id=worker)
+    except subprocess.TimeoutExpired:
+        return jsonify(error="Docker timed out. Check the worker in the Flink UI."), 504
+    except subprocess.CalledProcessError as error:
+        return jsonify(error=(error.stderr or "").strip() or "Docker could not kill the TaskManager."), 503
+    except OSError:
+        return jsonify(error="Docker is unavailable. Check that Docker is running."), 503
 
 
 @app.get("/api/dashboards/<name>")

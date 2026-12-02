@@ -17,6 +17,11 @@ python3 app.py
 
 Then open http://localhost:5000, and click the play button.  This will run the docker and start the traffic.
 
+Open [Fault injection](http://localhost:5000/fault-injection) during a run to try either experiment.
+
+- Move **FakeDB write delay** to add up to one second per result before FakeDB acknowledges the write. The change applies to the next write on the existing connection. Move the slider to zero to clear it. Restarting FakeDB restores the startup value from `FAKE_DB_WRITE_DELAY_MS`.
+- Click **Kill one TaskManager** to force-stop one worker in this Compose project. The page shows the container ID and its `docker start` command. If the job has already failed, use Restart on the traffic controls to submit a fresh run.
+
 # Architecture
 
 click-simulator → kafka → flink → fakeDB
@@ -86,7 +91,7 @@ The simulator batches acknowledged input counts into a local SQLite file. FakeDB
 Correctness waits for all planned delivery callbacks for the selected minute and for the single sink's watermark to pass its end. An unbounded Kafka source may leave the last minute open after the simulator finishes. Expected counts exclude drops reported by the window operator. A 32-bit event-ID checksum flags possible membership or window-assignment errors, but cannot identify individual missing clicks or rule out collisions. The end-to-end latency starts at the first click generated for the latest received aggregate. Convergence starts at the last input's generation and ends when the matching result or final late-drop report arrives.
 
 # How to run the tests
- - `python3 -m unittest test_traffic_metrics test_simulation_clock test_simulator_producer test_dashboard_audit`
+ - `python3 -m unittest discover`
  - `node test_traffic_chart.cjs`
 
 # Files

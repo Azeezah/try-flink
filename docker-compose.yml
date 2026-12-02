@@ -49,6 +49,7 @@ services:
       kafka-init:
         condition: service_completed_successfully
     volumes:
+      - ./window_audit.py:/app/window_audit.py:ro
       - ./fake-db/fake_db.py:/app/fake_db.py:ro
     command: ["python", "-u", "/app/fake_db.py"]
     environment:
@@ -72,6 +73,7 @@ services:
       start_period: 10s
     ports:
       - "19092:19092"
+      - "127.0.0.1:19644:9644" # Local-only scrape access for the read-only dashboards.
     command:
       - redpanda
       - start

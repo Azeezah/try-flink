@@ -565,6 +565,8 @@
       $(`${prefix}-live`).onclick = () => { selectedMinutes[prefix] = null; refresh(); };
     }
     const renderers = {application:renderApplication,kafka:renderKafka,flink:renderFlink,windowing:renderWindowing,'fault-tolerance':renderFaultTolerance,correctness:renderCorrectness};
+    const tabHashes = {application:'application',kafka:'kafka',flink:'flink-execution',windowing:'windowing','fault-tolerance':'fault-tolerance',correctness:'correctness'};
+    const viewsByHash = Object.fromEntries(Object.entries(tabHashes).map(([view, hash]) => [hash, view]));
 
     async function refresh() {
       if (state.busy || document.hidden) return;
@@ -587,19 +589,23 @@
       } finally { state.busy = false; }
     }
     function startPolling() { clearInterval(state.timer); refresh(); state.timer = setInterval(refresh, REFRESH_MS); }
-    function activate(name) {
+    function activate(name, syncUrl = true) {
+      if (!renderers[name]) name = 'application';
       if (state.active !== name) recovery = {};
       if (state.active === 'flink' && name !== 'flink') histories.flink = [];
       state.active = name;
+      const hash = `#${tabHashes[name]}`;
+      if (syncUrl && location.hash !== hash) history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
       $('flink-unavailable').hidden = true;
       document.querySelectorAll('.tab').forEach(button => button.setAttribute('aria-selected', String(button.dataset.view === name)));
       document.querySelectorAll('.view').forEach(section => section.hidden = section.id !== `view-${name}`);
       if (!document.hidden) startPolling();
     }
     document.querySelectorAll('.tab').forEach(button => button.addEventListener('click', () => activate(button.dataset.view)));
+    window.addEventListener('hashchange', () => activate(viewsByHash[decodeURIComponent(location.hash.slice(1))] || 'application', false));
     document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInterval(state.timer); recovery = {}; histories.flink = []; } else startPolling(); });
     window.addEventListener('resize', () => { if (state.active === 'application') refresh(); });
-    startPolling();
+    activate(viewsByHash[decodeURIComponent(location.hash.slice(1))] || 'application');
   </script>
 </body>
 </html>

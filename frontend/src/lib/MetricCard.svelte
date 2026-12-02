@@ -1,4 +1,4 @@
 <script>
   let { label, value, detail = '' } = $props();
 </script>
-<article class="metric-card"><span>{label}</span><strong>{value ?? '—'}</strong>{#if detail}<small>{detail}</small>{/if}</article>
+<article class="card metric-card"><span class="kpi-label">{label}</span><strong class="kpi-value">{value ?? '—'}</strong>{#if detail}<span class="kpi-foot">{detail}</span>{/if}</article>

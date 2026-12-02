@@ -4,7 +4,7 @@
   let { page } = $props();
 </script>
 
-<aside class="sidebar">
+<aside class="app-sidebar">
   <a class="brand" href="/">TRY FLINK</a>
   <nav aria-label="Main navigation">
     <NavLink href="/" current={page === 'traffic'}>Traffic controls</NavLink>

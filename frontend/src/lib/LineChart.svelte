@@ -1,5 +1,5 @@
 <script>
-  let { series = [], label = 'Line chart', height = 250, yMax = null, yFormat = null, markers = [], showTimeAxis = true } = $props();
+  let { series = [], label = 'Line chart', height = 230, yMax = null, yFormat = null, markers = [], showTimeAxis = true } = $props();
   let hover = $state(null);
   let allPoints = $derived(series.flatMap(item => item.points.filter(point => Number.isFinite(point.x) && Number.isFinite(point.y))));
   let xMin = $derived(allPoints.length ? Math.min(...allPoints.map(point => point.x)) : 0);

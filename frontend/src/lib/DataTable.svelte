@@ -12,9 +12,9 @@
 </script>
 
 <section class="data-table card">
-  <h2>{title}</h2>
+  <h3>{title}</h3>
   {#if rows.length}
-    <div class="scroll"><table>
+    <div class="table-wrap"><table>
       <thead><tr>{#each columns as column}<th scope="col">{heading(column)}</th>{/each}</tr></thead>
       <tbody>
         {#each rows as row, index (`${row.operator ?? row.name ?? ''}:${row.id ?? row.subtask ?? row.partition ?? row.video ?? index}`)}
@@ -23,6 +23,6 @@
       </tbody>
     </table></div>
   {:else}
-    <p class="muted">{empty}</p>
+    <p class="empty">{empty}</p>
   {/if}
 </section>

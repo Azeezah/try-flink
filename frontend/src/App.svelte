@@ -12,9 +12,9 @@
       : 'traffic';
 </script>
 
-<div class="layout">
+<div class="app-layout" class:traffic={page === 'traffic'}>
   <Sidebar {page} />
-  <main class="content">
+  <div class="app-content">
     {#if page === 'traffic'}
       <TrafficControlsPage />
     {:else if page === 'faults'}
@@ -22,5 +22,5 @@
     {:else}
       <DashboardsPage />
     {/if}
-  </main>
+  </div>
 </div>

@@ -1,59 +1,44 @@
 <script>
-  import LineChart from '../lib/LineChart.svelte';
-  import TimeRangePicker from '../lib/TimeRangePicker.svelte';
+  import { onMount } from 'svelte';
+  import TrafficChart from '../lib/TrafficChart.svelte';
   import { decodeTraffic } from '../lib/decodeTraffic.js';
 
   let status = $state({ message: 'Checking status…', running: false, paused: false, speed: 120 });
-  let traffic = $state([]);
-  let historyData = $state(null);
-  let rangeMode = $state('live');
-  let rangeLoading = $state(false);
-  let error = $state('');
+  let samples = $state([]);
   let pending = $state(false);
-  let rangeRequest = 0;
+  let error = $state('');
   const speeds = [1, 60, 120, 1000, 5000, 10000];
-  let latestRate = $derived.by(() => {
-    if (rangeMode !== 'live') return historyData?.series?.acked?.at(-1)?.value ?? null;
-    const samples = traffic.slice(-10);
-    return samples.length ? Math.round(samples.reduce((total, sample) => total + sample.acked, 0) / samples.length) : null;
+  let currentRate = $derived.by(() => {
+    const recent = samples.slice(-10);
+    return recent.length ? Math.round(recent.reduce((total, sample) => total + sample.acked, 0) / recent.length) : null;
   });
-  let chartSeries = $derived.by(() => {
-    const definitions = [
-      { key: 'expected', label: 'Expected RPS', color: '#7464a2' },
-      { key: 'attempted', label: 'Attempted RPS', color: '#a96565' },
-      { key: 'acked', label: 'Acknowledged RPS', color: '#47719b' },
-    ];
-    if (rangeMode !== 'live') {
-      return definitions.map(series => ({
-        ...series,
-        points: (historyData?.series?.[series.key] || []).map(point => ({ x: point.time, y: point.value })),
-      }));
+
+  async function refresh() {
+    try {
+      const [statusResponse, trafficResponse] = await Promise.all([
+        fetch('/api/status', { cache: 'no-store' }),
+        fetch('/api/traffic', { cache: 'no-store' }),
+      ]);
+      if (!statusResponse.ok || !trafficResponse.ok) throw Error('Could not read simulator status');
+      status = await statusResponse.json();
+      samples = decodeTraffic(await trafficResponse.arrayBuffer()).slice(-900);
+      error = '';
+    } catch (problem) {
+      error = problem.message || 'Could not read simulator status';
     }
-    return definitions.map(series => ({
-      ...series,
-      points: traffic.map(sample => ({ x: sample.time, y: sample[series.key] })),
-    }));
-  });
-  let rangeCaption = $derived.by(() => {
-    if (rangeMode === 'live') return 'Kafka delivery rate · last 15 minutes';
-    if (!historyData?.sample_count || historyData.start == null || historyData.end == null) return 'No samples in this time range';
-    const start = new Date(historyData.start * 1000).toLocaleString();
-    const end = new Date(historyData.end * 1000).toLocaleString();
-    return `${start} to ${end} · ${historyData.sample_count.toLocaleString()} samples summarized`;
-  });
+  }
 
   async function post(path, body = {}) {
     pending = true;
     try {
       const response = await fetch(path, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       });
       const result = await response.json();
       if (!response.ok) throw Error(result.error || result.message || 'Request failed');
       status = result;
       error = '';
+      await refresh();
     } catch (problem) {
       error = problem.message || 'Request failed';
     } finally {
@@ -61,96 +46,70 @@
     }
   }
 
-  async function refresh() {
-    try {
-      const statusResponse = await fetch('/api/status', { cache: 'no-store' });
-      if (!statusResponse.ok) throw Error('Could not read simulator status');
-      status = await statusResponse.json();
-      if (rangeMode !== 'live') return;
-      const trafficResponse = await fetch('/api/traffic', { cache: 'no-store' });
-      if (!trafficResponse.ok) throw Error('Could not read traffic samples');
-      traffic = decodeTraffic(await trafficResponse.arrayBuffer()).slice(-900);
-      error = '';
-    } catch (problem) {
-      status.message = 'Backend unavailable';
-      error = problem.message || 'Backend unavailable';
-    }
-  }
-
-  async function loadRange(range) {
-    rangeRequest += 1;
-    const requestId = rangeRequest;
-    if (range.mode === 'live') {
-      rangeMode = 'live';
-      historyData = null;
-      rangeLoading = false;
-      error = '';
-      refresh();
-      return;
-    }
-
-    rangeMode = range.mode;
-    rangeLoading = true;
-    historyData = null;
-    error = '';
-    const query = new URLSearchParams({ points: '600' });
-    if (range.mode === 'window') query.set('window', String(range.seconds));
-    else {
-      if (!Number.isFinite(range.start) || !Number.isFinite(range.end) || range.start > range.end) {
-        rangeLoading = false;
-        error = 'Choose a valid start and end time.';
-        return;
-      }
-      query.set('start', String(range.start / 1000));
-      query.set('end', String(range.end / 1000));
-    }
-
-    try {
-      const response = await fetch(`/api/traffic/history?${query}`, { cache: 'no-store' });
-      const result = await response.json();
-      if (!response.ok) throw Error(result.error || 'Could not load this time range');
-      if (requestId === rangeRequest) {
-        historyData = result;
-        error = '';
-      }
-    } catch (problem) {
-      if (requestId === rangeRequest) error = problem.message || 'Could not load this time range';
-    } finally {
-      if (requestId === rangeRequest) rangeLoading = false;
-    }
-  }
-
-  refresh();
-  const timer = setInterval(refresh, 2000);
-  $effect(() => () => clearInterval(timer));
+  onMount(() => {
+    refresh();
+    const timer = setInterval(refresh, 2000);
+    return () => clearInterval(timer);
+  });
 </script>
 
 <svelte:head><title>Traffic controls · Try Flink</title></svelte:head>
-<h1>Traffic controls</h1>
-<section class="card controls">
-  <div class="button-row" aria-label="Simulation controls">
-    <button disabled={pending} onclick={() => status.running
-      ? post('/api/traffic', { paused: !status.paused })
-      : post('/api/start')}>
-      {status.running && !status.paused ? 'Pause traffic' : status.running ? 'Resume traffic' : 'Start everything'}
+<main class="traffic-page">
+  <div class="controls" aria-label="Simulation controls">
+    <button class="control play" disabled={pending} aria-label={status.running && !status.paused ? 'Pause traffic' : status.running ? 'Resume traffic' : 'Start everything'} onclick={() => status.running ? post('/api/traffic', { paused: !status.paused }) : post('/api/start')}>
+      {#if status.running && !status.paused}<span class="icon pause-icon"></span>{:else}<span class="icon play-icon"></span>{/if}
     </button>
-    <button disabled={pending} onclick={() => post('/api/stop')}>Stop</button>
-    <button disabled={pending} onclick={() => post('/api/restart')}>Restart</button>
+    <button class="control stop" disabled={pending} aria-label="Stop everything" onclick={() => post('/api/stop')}><span class="icon stop-icon"></span></button>
+    <button class="control restart" disabled={pending} aria-label="Restart everything" onclick={() => post('/api/restart')}>
+      <svg class="restart-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M48.5 224H40c-13.3 0-24-10.7-24-24V72c0-9.7 5.8-18.5 14.8-22.2s19.3-1.7 26.2 5.2L98.6 96.6c87.6-86.5 228.7-86.2 315.8 1 87.5 87.5 87.5 229.3 0 316.8s-229.3 87.5-316.8 0c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0c62.5 62.5 163.8 62.5 226.3 0s62.5-163.8 0-226.3c-62.2-62.2-162.7-62.5-225.3-1L185 183c6.9 6.9 8.9 17.2 5.2 26.2s-12.5 14.8-22.2 14.8H48.5z" fill="currentColor"/></svg>
+    </button>
   </div>
-  <label class="speed-select">Simulated time speed
-    <select value={status.speed} disabled={pending} onchange={event => post('/api/speed', { speed: Number(event.currentTarget.value) })}>
+
+  <div class="speed-wrap">
+    <label for="speed" hidden>Simulated time speed</label>
+    <select id="speed" aria-label="Simulated time speed" value={status.speed} disabled={pending} onchange={event => post('/api/speed', { speed: Number(event.currentTarget.value) })}>
       {#each speeds as speed}<option value={speed}>{speed}×</option>{/each}
     </select>
-  </label>
-  <p class="row status-row"><span class:live={status.running && !status.paused} class:paused={status.running && status.paused} class="dot"></span>{status.message}</p>
-  {#if error}<p role="alert">{error}</p>{/if}
-</section>
+    <span class="chevron"></span>
+  </div>
 
-<section class="card traffic-card">
-  <div class="traffic-heading"><strong>{latestRate == null ? 'Waiting for samples' : `${Math.round(latestRate)} RPS`}</strong><span>{rangeCaption}</span></div>
-  <TimeRangePicker onchange={loadRange} />
-  {#if rangeLoading}<p class="muted">Loading selected range…</p>{/if}
-  <LineChart label="Expected, attempted, and acknowledged Kafka messages per second" series={chartSeries} height={260} />
-  <div class="legend"><span class="expected">Expected RPS</span><span class="attempted">Attempted RPS</span><span class="acked">Acknowledged RPS</span></div>
-  {#if rangeMode !== 'live'}<p class="chart-note">Wide ranges return at most 1,200 min/max samples per line; hovering reports the original sampled value.</p>{/if}
-</section>
+  <div class="status"><span class="dot" class:live={status.running && !status.paused} class:paused={status.running && status.paused}></span><span>{status.message}</span></div>
+
+  <section class="traffic" aria-label="Kafka traffic">
+    <div class="traffic-heading"><strong>{currentRate == null ? 'Waiting for samples' : `${currentRate} RPS`}</strong><span>Kafka delivery rate · last 15 minutes</span></div>
+    <TrafficChart {samples} />
+    <div class="legend"><span class="expected">Expected RPS</span><span class="attempted">Attempted RPS</span><span class="acked">Acknowledged RPS</span></div>
+  </section>
+  {#if error}<div class="toast show" role="alert">{error}</div>{/if}
+</main>
+
+<style>
+  .traffic-page { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:32px 20px 52px; background:#fff; color:#252a2d; font:15px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  .controls { display:flex; align-items:center; gap:22px; }
+  button { border:0; cursor:pointer; font:inherit; transition:transform .12s ease,filter .12s ease; }
+  button:hover { filter:brightness(.97); transform:translateY(-1px); }
+  button:active { transform:translateY(1px); }
+  button:disabled { opacity:.45; cursor:wait; transform:none; }
+  .control { width:104px; height:104px; border-radius:22px; display:grid; place-items:center; }
+  .play { background:#dceeff; color:#47719b; }.stop { background:#ffe3e3; color:#a96565; }.restart { background:#eee8ff; color:#7464a2; }
+  .icon { display:block; position:relative; width:42px; height:42px; }
+  .play-icon { width:0; height:0; border-top:20px solid transparent; border-bottom:20px solid transparent; border-left:29px solid currentColor; margin-left:7px; }
+  .pause-icon::before,.pause-icon::after { content:""; position:absolute; top:3px; width:9px; height:36px; border-radius:2px; background:currentColor; }
+  .pause-icon::before { left:8px; }.pause-icon::after { right:8px; }
+  .stop-icon { width:33px; height:33px; border-radius:4px; background:currentColor; }
+  .restart-icon { width:45px; height:45px; display:block; transform:rotate(90deg); }
+  .speed-wrap { margin-top:42px; position:relative; }
+  select { appearance:none; width:272px; height:72px; border:2px solid #aeb5b7; border-radius:18px; padding:0 60px 0 28px; background:#fff; color:#252a2d; font:28px/1 system-ui,sans-serif; text-align:center; text-align-last:center; cursor:pointer; }
+  select:disabled { opacity:.6; cursor:wait; }
+  .chevron { pointer-events:none; position:absolute; right:26px; top:25px; width:18px; height:18px; border-right:2px solid #71787b; border-bottom:2px solid #71787b; transform:rotate(45deg); }
+  .status { display:flex; align-items:center; gap:9px; margin-top:30px; color:#7d8588; font-size:14px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#e48b8b; }.dot.live { background:#72bd8c; }.dot.paused { background:#e2b66f; }
+  .traffic { width:min(860px,100%); margin-top:48px; }
+  .traffic-heading { display:flex; align-items:baseline; gap:12px; color:#7d8588; }
+  .traffic-heading strong { color:#252a2d; font-size:24px; font-weight:600; }.traffic-heading span { font-size:14px; }
+  .legend { display:flex; gap:18px; margin-top:9px; color:#7d8588; font-size:13px; }
+  .legend span::before { content:""; display:inline-block; width:18px; height:3px; margin:0 6px 3px 0; border-radius:2px; background:currentColor; }
+  .expected { color:#7464a2; }.acked { color:#47719b; }.attempted { color:#a96565; }
+  .toast { position:fixed; right:20px; bottom:20px; max-width:calc(100vw - 40px); padding:11px 15px; border:1px solid #d9dfe0; border-radius:10px; background:#fff; color:#7d8588; box-shadow:0 8px 25px #26343b16; }
+  @media(max-width:560px) { .controls { gap:12px; }.control { width:84px;height:84px;border-radius:18px; }.play-icon { border-top-width:16px;border-bottom-width:16px;border-left-width:23px; }.pause-icon::before,.pause-icon::after { height:30px;top:6px; }.stop-icon { width:28px;height:28px; }.restart-icon { transform:scale(.85) rotate(90deg); } }
+</style>

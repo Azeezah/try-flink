@@ -121,17 +121,17 @@ def stop_simulator_on_exit():
 
 @app.get("/")
 def index():
-    return send_file(ROOT / "control-panel.html")
+    return send_file(ROOT / "static" / "app" / "index.html")
 
 
 @app.get("/dashboards")
 def dashboards():
-    return send_file(ROOT / "dashboards.html")
+    return send_file(ROOT / "static" / "app" / "index.html")
 
 
 @app.get("/fault-injection")
 def fault_injection():
-    return send_file(ROOT / "fault-injection.html")
+    return send_file(ROOT / "static" / "app" / "index.html")
 
 
 @app.route("/api/faults/db-delay", methods=["GET", "PUT"])

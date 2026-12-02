@@ -25,7 +25,8 @@ REDPANDA_METRICS_URL = "http://127.0.0.1:19644/public_metrics"
 TOPIC = "youtube-clicks"
 
 EXECUTION_METRICS = ("numRecordsInPerSecond", "numRecordsOutPerSecond", "busyTimeMsPerSecond",
-                     "idleTimeMsPerSecond", "backPressuredTimeMsPerSecond")
+                     "idleTimeMsPerSecond", "backPressuredTimeMsPerSecond",
+                     "buffers.inputQueueSize", "buffers.outputQueueSize")
 WINDOW_METRICS = ("currentInputWatermark", "currentOutputWatermark", "currentEmitEventTimeLag",
                   "watermarkLag", "activeVideoWindows", "lateAccepted")
 WORKER_METRICS = ("Status.JVM.CPU.Load", "Status.JVM.Memory.Heap.Used", "Status.JVM.Memory.Heap.Max")
@@ -226,6 +227,8 @@ def _flink_snapshot(view):
                         busy_ms_per_second=_pick_metric(metrics, "busyTimeMsPerSecond"),
                         idle_ms_per_second=_pick_metric(metrics, "idleTimeMsPerSecond"),
                         backpressured_ms_per_second=_pick_metric(metrics, "backPressuredTimeMsPerSecond"),
+                        input_queue_bytes=_pick_metric(metrics, "buffers.inputQueueSize"),
+                        output_queue_bytes=_pick_metric(metrics, "buffers.outputQueueSize"),
                     )
                 vertex["subtasks"].append(task)
         vertices.append(vertex)

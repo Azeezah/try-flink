@@ -26,6 +26,7 @@ app = Flask(__name__)
 
 lock = threading.RLock()
 simulator: subprocess.Popen | None = None
+last_db_blocked_ms: int | None = None
 state = {"running": False, "paused": False, "speed": 120, "message": "Ready"}
 
 
@@ -135,13 +136,17 @@ def fault_injection():
 
 @app.route("/api/faults/db-delay", methods=["GET", "PUT"])
 def db_delay():
+    global last_db_blocked_ms
     url = FAKEDB_URL + "/write-delay"
     updating = request.method == "PUT"
     if updating:
         url += "?" + urlencode({"ms": request.args.getlist("ms")}, doseq=True)
     try:
         with urlopen(Request(url, method="PUT" if updating else "GET"), timeout=2) as response:
-            return jsonify(json.load(response))
+            delay = json.load(response)
+            if updating and delay["write_delay_ms"] is None:
+                last_db_blocked_ms = time.time_ns() // 1_000_000
+            return jsonify(delay)
     except HTTPError as error:
         if error.code == 400:
             return jsonify(error=error.reason), 400
@@ -180,7 +185,10 @@ def dashboard_data(name):
     minute = request.args.get("minute", type=int)
     if "minute" in request.args and (minute is None or not 0 <= minute <= 253402300740000 or minute % 60000):
         return jsonify({"error": "Expected an event-time minute in epoch milliseconds"}), 400
-    return jsonify(dashboard_snapshot(name, minute))
+    data = dashboard_snapshot(name, minute)
+    if name == "flink":
+        data["last_db_blocked_ms"] = last_db_blocked_ms
+    return jsonify(data)
 
 
 @app.get("/api/status")

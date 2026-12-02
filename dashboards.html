@@ -44,10 +44,25 @@
     .chart-legend { display:flex; flex-wrap:wrap; gap:12px; color:var(--muted); font-size:11px; }
     .chart-legend span::before { content:""; display:inline-block; width:15px; height:3px; margin:0 5px 3px 0; border-radius:2px; background:var(--series-color); }
     .chart-note { color:var(--muted); font-size:11px; margin-top:8px; }
-    .activity-row { margin:14px 0 0; }
-    .activity-label { display:flex; justify-content:space-between; gap:12px; align-items:baseline; font-size:13px; }
-    .activity-value { color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
-    .activity-row canvas { display:block; width:100%; height:20px; margin-top:4px; background:#f5f7f8; }
+    .buffer-card { --buffer-in:#c52f36; --buffer-out:#2166aa; }
+    .buffer-head,.buffer-row,.buffer-axis { display:grid; grid-template-columns:minmax(125px, 18%) minmax(0, 1fr) minmax(100px, 12%); align-items:center; gap:12px; }
+    .buffer-head .chart-legend { grid-column:span 2; }
+    .buffer-head strong { color:var(--muted); font-size:12px; }
+    .buffer-row { padding:4px 0; }
+    .buffer-row small { display:block; color:var(--muted); }
+    .buffer-row canvas { display:block; width:100%; height:90px; }
+    .buffer-now { display:grid; gap:3px; font-weight:650; font-variant-numeric:tabular-nums; }
+    .buffer-in { color:var(--buffer-in); } .buffer-out { color:var(--buffer-out); }
+    .buffer-axis span { grid-column:2; display:flex; justify-content:space-between; padding:0 6px 0 65px; color:var(--muted); font-size:11px; }
+    .buffer-axis[hidden] { display:none; }
+    .buffer-axis b { font-weight:400; }
+    @media (max-width:640px) {
+      .buffer-row { grid-template-columns:1fr auto; gap:0 8px; padding-top:12px; }
+      .buffer-now { grid-column:2; grid-row:1; }
+      .buffer-row canvas { grid-column:1/-1; grid-row:2; }
+      .buffer-axis { display:block; }
+      .buffer-head { display:flex; justify-content:space-between; }
+    }
     .table-wrap { overflow-x:auto; }
     table { width:100%; border-collapse:collapse; font-size:12px; }
     th,td { padding:9px 8px; border-bottom:1px solid #edf0f1; text-align:left; vertical-align:top; white-space:nowrap; }
@@ -76,7 +91,7 @@
   <main class="shell">
     <header>
       <div><div class="eyebrow">Try Flink · Read-only</div><h1>Observability dashboards</h1><p>See how events move from the simulator through Kafka and Flink to FakeDB.</p></div>
-      <nav class="header-links" aria-label="Related tools"><a href="/">Traffic controls</a><a href="/fault-injection">Fault injection</a><a href="http://localhost:8081" target="_blank" rel="noreferrer">Flink UI</a><a href="http://localhost:8080/overview" target="_blank" rel="noreferrer">Redpanda Console</a><a href="http://localhost:8090/metrics" target="_blank" rel="noreferrer">FakeDB metrics</a></nav>
+      <nav class="header-links" aria-label="Related tools"><a href="/">Traffic controls</a><a href="/fault-injection">Fault injection</a><a id="flink-rest" href="http://localhost:8081" target="_blank" rel="noreferrer">Flink UI</a><a href="http://localhost:8080/overview" target="_blank" rel="noreferrer">Redpanda Console</a><a href="http://localhost:8090/metrics" target="_blank" rel="noreferrer">FakeDB metrics</a></nav>
     </header>
 
     <div class="statusbar">
@@ -143,12 +158,15 @@
           <article class="card"><h3>Records in and out</h3><canvas id="flink-record-chart" class="chart" aria-label="Flink records in and out chart"></canvas><div id="flink-record-legend" class="chart-legend"></div></article>
           <article class="card"><h3>Subtask metrics</h3><div id="flink-subtasks" class="table-wrap"></div><p class="chart-note">Utilization is measured in milliseconds per second.</p></article>
         </div>
-        <article class="card">
-          <h3>Task activity over the last 30 seconds</h3>
-          <div class="chart-legend"><span style="--series-color:#b26767">Waiting to send (backpressure)</span><span style="--series-color:#527ba2">Busy</span><span style="--series-color:#acb6ba">Idle</span></div>
-          <div id="flink-activity"></div>
-          <p id="flink-activity-empty" class="empty">Waiting for Flink subtasks.</p>
-          <p class="chart-note">Newest samples are on the right. The FakeDB sink counts time waiting for a write acknowledgment as busy.</p>
+        <article class="card buffer-card">
+          <h3>In and out buffers by task</h3>
+          <div class="buffer-head">
+            <div class="chart-legend"><span style="--series-color:var(--buffer-in)">In buffer</span><span style="--series-color:var(--buffer-out)">Out buffer</span></div>
+            <strong>Now</strong>
+          </div>
+          <div id="flink-buffers"></div>
+          <div class="buffer-axis" id="flink-buffer-axis" hidden><span><b>30 s ago</b><b>Now</b></span></div>
+          <p id="flink-buffers-empty" class="empty">Waiting for Flink tasks.</p>
         </article>
       </div>
       <article class="card"><h3>Operator record rates</h3><div class="table-wrap" id="flink-operators"></div></article>
@@ -201,7 +219,9 @@
     <footer>Read-only sampler · Requests only the selected dashboard while this browser tab is visible · Up to 10 samples per second · High-resolution browser chart history is bounded to 30 seconds.</footer>
   </main>
 
-  <script>
+  <script type="module">
+    import {loadMissingQueueSizes, taskBuffers, renderBufferChart} from '/static/task-buffers.mjs';
+
     const $ = id => document.getElementById(id);
     const REFRESH_MS = 100;
     const HISTORY_LIMIT = 300;
@@ -278,57 +298,6 @@
       node.textContent = reason;
     }
 
-    function activityLabel(vertex, subtask) {
-      let label = vertex.name.split(' -> ')[0];
-      if (label.startsWith('Source: youtube_inbound_stream')) label = 'Kafka reader';
-      if (label === 'Clicks per video per minute') label = 'Window aggregation';
-      if (label === 'Sink: FakeDB') label = 'FakeDB sink';
-      return vertex.parallelism > 1 ? `${label} · subtask ${subtask}` : label;
-    }
-
-    const activityStates = [
-      ['backpressured_ms_per_second', 'waiting to send', '#b26767'],
-      ['busy_ms_per_second', 'busy', '#527ba2'],
-      ['idle_ms_per_second', 'idle', '#acb6ba'],
-    ];
-    function drawTaskActivity(activity, jobId) {
-      const panel = $('flink-activity');
-      const history = histories.flink;
-      const start = history.at(-1).time - HISTORY_WINDOW_MS;
-      $('flink-activity-empty').hidden = activity.size > 0;
-      let index = 0;
-      for (const [key, task] of activity) {
-        let row = panel.children[index++];
-        if (!row) {
-          row = document.createElement('div');
-          row.className = 'activity-row';
-          row.innerHTML = '<div class="activity-label"><strong></strong><span class="activity-value"></span></div><canvas width="600" height="20" aria-hidden="true"></canvas>';
-          panel.appendChild(row);
-        }
-        row.querySelector('strong').textContent = task.label;
-        const dominant = activityStates.filter(([field]) => Number.isFinite(task[field]) && task[field] > 0)
-          .sort(([a], [b]) => task[b] - task[a])[0];
-        row.querySelector('span').textContent = dominant ? `${fmt(task[dominant[0]] / 10)}% ${dominant[1]}` : 'No sample';
-        const canvas = row.querySelector('canvas'), ctx = canvas.getContext('2d');
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        history.forEach((sample, i) => {
-          const values = sample.activity.get(key);
-          if (sample.jobId !== jobId || !values) return;
-          const x = Math.floor((sample.time - start) * canvas.width / HISTORY_WINDOW_MS);
-          const next = history[i + 1]?.time ?? sample.time;
-          const width = Math.max(1, Math.ceil((next - start) * canvas.width / HISTORY_WINDOW_MS) - x);
-          let y = 0;
-          for (const [field, , color] of activityStates) {
-            if (!Number.isFinite(values[field]) || values[field] <= 0) continue;
-            const height = values[field] / 1000 * canvas.height;
-            ctx.fillStyle = color;
-            ctx.fillRect(Math.min(x, canvas.width - 1), y, width, height);
-            y += height;
-          }
-        });
-      }
-      while (panel.children.length > index) panel.lastElementChild.remove();
-    }
     function renderApplication(data) {
       setServices(data);
       const samples = data.traffic || [], latest = samples.at(-1), db = data.fake_db || {};
@@ -389,9 +358,7 @@
       table('flink-topology', ['Task chain','Receives from','Parallelism','State'], vertices.map(v => [
         v.name,(v.inputs || []).map(id => vertexNames.get(id) || id).join(' + ') || '—',v.parallelism,v.status
       ]),'No job topology reported.');
-      const tasks = vertices.flatMap(v => (v.subtasks || []).map(t => ({
-        operator:v.name, key:`${v.id}/${t.subtask}`, label:activityLabel(v, t.subtask), ...t
-      })));
+      const tasks = allTasks(flink);
       table('flink-subtasks', ['Operator / subtask','State','In / s','Out / s','Busy ms/s','Idle ms/s','Backpressure ms/s'], tasks.map(t => [
         `${t.operator} · ${t.subtask}`, t.status, fmt(t.records_in_per_second,1), fmt(t.records_out_per_second,1),
         fmt(t.busy_ms_per_second,1), fmt(t.idle_ms_per_second,1), fmt(t.backpressured_ms_per_second,1)
@@ -403,13 +370,19 @@
         w.id, w.cpu == null || w.cpu < 0 ? '—' : fmt(w.cpu * 100,1) + '%', w.used == null ? '—' : fmt(w.used / 1048576,1),
         w.max == null ? '—' : fmt(w.max / 1048576,1)
       ]));
-      const activity = new Map(tasks.map(t => [t.key, t]));
-      appendHistory('flink', {incoming, outgoing, activity, jobId:job?.id});
+      const buffers = taskBuffers(flink);
+      if (histories.flink.at(-1)?.jobId !== job?.id) histories.flink = [];
+      appendHistory('flink', {incoming, outgoing, buffers, jobId:job?.id}, data.sampled_at * 1000);
       drawChart('flink-record-chart', 'flink-record-legend', [
         {label:'Source task output / s', color:colors[0], values:histories.flink.map(s => s.incoming), times:histories.flink.map(s => s.time)},
         {label:'Sink task input / s', color:colors[1], values:histories.flink.map(s => s.outgoing), times:histories.flink.map(s => s.time)},
       ]);
-      drawTaskActivity(activity, job?.id);
+      const haveReadings = [...buffers.values()].some(row => Number.isFinite(row.in) || Number.isFinite(row.out));
+      $('flink-buffers-empty').hidden = haveReadings;
+      $('flink-buffers-empty').textContent = buffers.size ? 'Waiting for Flink to report queue sizes.' : 'Waiting for Flink tasks.';
+      $('flink-buffer-axis').hidden = buffers.size === 0;
+      const blockedAt = data.last_db_blocked_ms >= job?.start_time ? data.last_db_blocked_ms : null;
+      renderBufferChart($('flink-buffers'), histories.flink, blockedAt);
       showFlinkUnavailable(flink);
     }
     function allTasks(flink) { return (flink?.vertices || []).flatMap(v => (v.subtasks || []).map(t => ({operator:v.name, ...t}))); }
@@ -520,7 +493,10 @@
         const response = await fetch(`/api/dashboards/${requested}${minuteQuery(requested)}`, {cache:'no-store'});
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Dashboard request failed');
-        if (requested === state.active) {
+        if (requested === 'flink' && state.active === requested && !document.hidden) {
+          await loadMissingQueueSizes(data.flink, $('flink-rest').href);
+        }
+        if (requested === state.active && !document.hidden) {
           renderers[requested](data);
           if ($('refresh-state').textContent !== 'Live') $('refresh-state').textContent = 'Live';
           const updated = ` · updated ${new Date(data.sampled_at * 1000).toLocaleTimeString()}`;

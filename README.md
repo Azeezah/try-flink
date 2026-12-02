@@ -79,7 +79,7 @@ The traffic chart is available within the control panel: http://localhost:5000.
 | --- | --- |
 | Application | Generated click rate, delivered clicks and received click counts by video/minute, clicks in fired windows, generator-to-result latency and FakeDB write latency. |
 | Kafka | Topic production by partition, broker ingress, partition high watermarks and committed offsets for `flink-analysis-group`. Group lag updates when offsets are committed. |
-| Flink execution | Task chains and their upstream inputs, operator rates, parallelism, per-subtask busy/idle/backpressured time, worker JVM CPU/heap and slots. |
+| Flink execution | Task topology, rates, parallelism, subtask activity, worker resources, and 30 seconds of queued input and output bytes per task. On one worker, a local input reads from its upstream output queue. |
 | Windowing | Input/output watermarks, active video windows touched in the current task attempts, late clicks accepted or dropped, and event, firing and receipt timestamps. |
 | Fault tolerance | Checkpoint history, restore and restart metrics. During an observed failure the tab times the first sample with all tasks running and the first with zero reported source backlog. Checkpointing is off by default. |
 | Correctness | Per-video counts for a selected UTC minute. Shows missing, duplicate, unexpected and mismatched output, including equal-count groups with different event-ID checksums. |
@@ -93,6 +93,7 @@ Correctness waits for all planned delivery callbacks for the selected minute and
 # How to run the tests
  - `python3 -m unittest discover`
  - `node test_traffic_chart.cjs`
+ - `node --test test_task_buffers.mjs`
 
 # Files
  - `sql/clicks-per-minute.sql` - This contains the clicks-per-minute aggregation query.

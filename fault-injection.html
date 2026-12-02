@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fault injection · Try Flink</title>
+  <style>
+    :root { color-scheme: light; --ink: #20272b; --muted: #606e75; --line: #dce3e5; --blue: #476f99; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f4f7f8; color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+    main { width: min(720px, 100%); margin: 0 auto; padding: 36px 20px; }
+    nav { display: flex; gap: 20px; }
+    a { color: var(--blue); }
+    h1 { font-size: 30px; letter-spacing: -.025em; margin: 26px 0 18px; }
+    h2 { font-size: 19px; margin: 0; }
+    p { color: var(--muted); margin: 6px 0 16px; }
+    section { margin: 12px 0; padding: 22px; border: 1px solid var(--line); border-radius: 11px; background: white; }
+    .row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    output { color: var(--blue); font-weight: 650; font-variant-numeric: tabular-nums; }
+    input { width: 100%; margin: 0; accent-color: var(--blue); cursor: pointer; }
+    .limits { color: var(--muted); font-size: 13px; }
+    button { padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--ink); font: inherit; cursor: pointer; }
+    #kill { border-color: #dbb5b5; background: #fbeaea; color: #8b3737; font-weight: 600; }
+    button:disabled, input:disabled { opacity: .5; cursor: default; }
+    [role="status"]:empty { display: none; }
+    [role="status"] { margin: 12px 0 0; }
+    #retry { margin-top: 8px; }
+    code { white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <main>
+    <nav aria-label="Related tools"><a href="/">Traffic controls</a><a href="/dashboards">Dashboards</a></nav>
+    <h1>Fault injection</h1>
+    <section>
+      <div class="row">
+        <h2><label for="delay">FakeDB write delay</label></h2>
+        <output id="delay-value" for="delay">—</output>
+      </div>
+      <p id="delay-help">Move all the way right to hold writes indefinitely. Move left to resume, or set 0 ms for full speed.</p>
+      <input type="range" id="delay" min="0" max="1001" step="1" value="0" aria-describedby="delay-help" disabled>
+      <div class="row limits"><span>0 ms</span><span>∞</span></div>
+      <p role="status" id="delay-status">Reading current delay…</p>
+      <button type="button" id="retry" hidden>Read current delay</button>
+    </section>
+    <section>
+      <h2>Flink worker failure</h2>
+      <p>Stop or restart the TaskManager container. If it’s the only worker, the job loses all its task slots while it’s stopped.</p>
+      <button type="button" id="kill">Checking TaskManager…</button>
+      <p role="status" id="kill-status"></p>
+    </section>
+  </main>
+  <script type="module">
+    const byId = id => document.getElementById(id);
+    const delay = byId('delay');
+    const delayValue = byId('delay-value');
+    const delayStatus = byId('delay-status');
+    const retry = byId('retry');
+    const kill = byId('kill');
+    const killStatus = byId('kill-status');
+    let taskManagerRunning = null;
+    async function refreshTaskManager() {
+      try {
+        const data = await api('/api/faults/taskmanager');
+        taskManagerRunning = data.running;
+        kill.textContent = taskManagerRunning ? 'Stop TaskManager' : 'Start TaskManager';
+        killStatus.textContent = taskManagerRunning ? 'TaskManager is running.' : 'TaskManager is stopped.';
+      } catch (error) {
+        kill.textContent = 'TaskManager status unavailable';
+        killStatus.textContent = error.message;
+      }
+    }
+    function showDelay(value) {
+      const label = value === null ? '∞ (indefinite)' : Number(value).toLocaleString() + ' ms';
+      delayValue.value = label;
+      delay.setAttribute('aria-valuetext', label);
+    }
+
+    function selectedDelay() {
+      return delay.value === delay.max ? null : Number(delay.value);
+    }
+
+    async function api(url, options) {
+      const response = await fetch(url, {cache: 'no-store', ...options});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Request failed.');
+      return data;
+    }
+
+    async function updateDelay(save) {
+      delay.disabled = true;
+      retry.hidden = true;
+      delayStatus.textContent = save ? 'Applying delay…' : 'Reading current delay…';
+      try {
+        const data = save
+          ? await api('/api/faults/db-delay?ms=' + (selectedDelay() ?? 'infinite'), {method: 'PUT'})
+          : await api('/api/faults/db-delay');
+        delay.max = data.max_delay_ms + 1;
+        delay.value = data.write_delay_ms ?? delay.max;
+        showDelay(data.write_delay_ms);
+        delayStatus.textContent = save ? 'Delay applied.' : '';
+        delay.disabled = false;
+      } catch (error) {
+        delayValue.value = '—';
+        delayStatus.textContent = error.message;
+        retry.hidden = false;
+      }
+    }
+
+    delay.oninput = () => showDelay(selectedDelay());
+    delay.onchange = () => updateDelay(true);
+    retry.onclick = () => updateDelay(false);
+    window.addEventListener('pageshow', () => updateDelay(false));
+
+    kill.onclick = async () => {
+      kill.disabled = true;
+      killStatus.textContent = taskManagerRunning ? 'Stopping TaskManager…' : 'Starting TaskManager…';
+      try {
+        const data = await api('/api/faults/taskmanager', {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}',
+        });
+        taskManagerRunning = data.running;
+        kill.textContent = taskManagerRunning ? 'Stop TaskManager' : 'Start TaskManager';
+        killStatus.textContent = taskManagerRunning ? 'TaskManager started.' : 'TaskManager stopped.';
+      } catch (error) {
+        killStatus.textContent = error.message;
+      } finally {
+        kill.disabled = false;
+      }
+    };
+
+    window.addEventListener('pageshow', refreshTaskManager);
+  </script>
+</body>
+</html>

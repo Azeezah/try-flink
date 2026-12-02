@@ -17,6 +17,11 @@ python3 app.py
 
 Then open http://localhost:5000, and click the play button.  This will run the docker and start the traffic.
 
+Open [Fault injection](http://localhost:5000/fault-injection) during a run to try either experiment.
+
+- Move **FakeDB write delay** all the way right to ∞ to hold writes indefinitely. Moving it back applies the selected delay to pending writes, counting time already spent waiting. At 0 ms they resume immediately on the same connection. Restarting FakeDB restores the startup value from `FAKE_DB_WRITE_DELAY_MS`.
+- Click **Kill one TaskManager** to force-stop one worker in this Compose project. The page shows the container ID and its `docker start` command. If the job has already failed, use Restart on the traffic controls to submit a fresh run.
+
 # Architecture
 
 click-simulator → kafka → flink → fakeDB
@@ -74,7 +79,7 @@ The traffic chart is available within the control panel: http://localhost:5000.
 | --- | --- |
 | Application | Generated click rate, delivered clicks and received click counts by video/minute, clicks in fired windows, generator-to-result latency and FakeDB write latency. |
 | Kafka | Topic production by partition, broker ingress, partition high watermarks and committed offsets for `flink-analysis-group`. Group lag updates when offsets are committed. |
-| Flink execution | Task chains and their upstream inputs, operator rates, parallelism, per-subtask busy/idle/backpressured time, worker JVM CPU/heap and slots. |
+| Flink execution | Task topology, rates, parallelism, subtask activity, worker resources, and 30 seconds of queued input and output bytes per task. On one worker, a local input reads from its upstream output queue. |
 | Windowing | Input/output watermarks, active video windows touched in the current task attempts, late clicks accepted or dropped, and event, firing and receipt timestamps. |
 | Fault tolerance | Checkpoint history, restore and restart metrics. During an observed failure the tab times the first sample with all tasks running and the first with zero reported source backlog. Checkpointing is off by default. |
 | Correctness | Per-video counts for a selected UTC minute. Shows missing, duplicate, unexpected and mismatched output, including equal-count groups with different event-ID checksums. |
@@ -86,8 +91,9 @@ The simulator batches acknowledged input counts into a local SQLite file. FakeDB
 Correctness waits for all planned delivery callbacks for the selected minute and for the single sink's watermark to pass its end. An unbounded Kafka source may leave the last minute open after the simulator finishes. Expected counts exclude drops reported by the window operator. A 32-bit event-ID checksum flags possible membership or window-assignment errors, but cannot identify individual missing clicks or rule out collisions. The end-to-end latency starts at the first click generated for the latest received aggregate. Convergence starts at the last input's generation and ends when the matching result or final late-drop report arrives.
 
 # How to run the tests
- - `python3 -m unittest test_traffic_metrics test_simulation_clock test_simulator_producer test_dashboard_audit`
+ - `python3 -m unittest discover`
  - `node test_traffic_chart.cjs`
+ - `node --test test_task_buffers.mjs`
 
 # Files
  - `sql/clicks-per-minute.sql` - This contains the clicks-per-minute aggregation query.

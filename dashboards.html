@@ -44,6 +44,25 @@
     .chart-legend { display:flex; flex-wrap:wrap; gap:12px; color:var(--muted); font-size:11px; }
     .chart-legend span::before { content:""; display:inline-block; width:15px; height:3px; margin:0 5px 3px 0; border-radius:2px; background:var(--series-color); }
     .chart-note { color:var(--muted); font-size:11px; margin-top:8px; }
+    .buffer-card { --buffer-in:#c52f36; --buffer-out:#2166aa; }
+    .buffer-head,.buffer-row,.buffer-axis { display:grid; grid-template-columns:minmax(125px, 18%) minmax(0, 1fr) minmax(100px, 12%); align-items:center; gap:12px; }
+    .buffer-head .chart-legend { grid-column:span 2; }
+    .buffer-head strong { color:var(--muted); font-size:12px; }
+    .buffer-row { padding:4px 0; }
+    .buffer-row small { display:block; color:var(--muted); }
+    .buffer-row canvas { display:block; width:100%; height:90px; }
+    .buffer-now { display:grid; gap:3px; font-weight:650; font-variant-numeric:tabular-nums; }
+    .buffer-in { color:var(--buffer-in); } .buffer-out { color:var(--buffer-out); }
+    .buffer-axis span { grid-column:2; display:flex; justify-content:space-between; padding:0 6px 0 65px; color:var(--muted); font-size:11px; }
+    .buffer-axis[hidden] { display:none; }
+    .buffer-axis b { font-weight:400; }
+    @media (max-width:640px) {
+      .buffer-row { grid-template-columns:1fr auto; gap:0 8px; padding-top:12px; }
+      .buffer-now { grid-column:2; grid-row:1; }
+      .buffer-row canvas { grid-column:1/-1; grid-row:2; }
+      .buffer-axis { display:block; }
+      .buffer-head { display:flex; justify-content:space-between; }
+    }
     .table-wrap { overflow-x:auto; }
     table { width:100%; border-collapse:collapse; font-size:12px; }
     th,td { padding:9px 8px; border-bottom:1px solid #edf0f1; text-align:left; vertical-align:top; white-space:nowrap; }
@@ -72,7 +91,7 @@
   <main class="shell">
     <header>
       <div><div class="eyebrow">Try Flink · Read-only</div><h1>Observability dashboards</h1><p>See how events move from the simulator through Kafka and Flink to FakeDB.</p></div>
-      <nav class="header-links" aria-label="Related tools"><a href="/">Traffic controls</a><a href="http://localhost:8081" target="_blank" rel="noreferrer">Flink UI</a><a href="http://localhost:8080/overview" target="_blank" rel="noreferrer">Redpanda Console</a><a href="http://localhost:8090/metrics" target="_blank" rel="noreferrer">FakeDB metrics</a></nav>
+      <nav class="header-links" aria-label="Related tools"><a href="/">Traffic controls</a><a href="/fault-injection">Fault injection</a><a id="flink-rest" href="http://localhost:8081" target="_blank" rel="noreferrer">Flink UI</a><a href="http://localhost:8080/overview" target="_blank" rel="noreferrer">Redpanda Console</a><a href="http://localhost:8090/metrics" target="_blank" rel="noreferrer">FakeDB metrics</a></nav>
     </header>
 
     <div class="statusbar">
@@ -139,7 +158,16 @@
           <article class="card"><h3>Records in and out</h3><canvas id="flink-record-chart" class="chart" aria-label="Flink records in and out chart"></canvas><div id="flink-record-legend" class="chart-legend"></div></article>
           <article class="card"><h3>Subtask metrics</h3><div id="flink-subtasks" class="table-wrap"></div><p class="chart-note">Utilization is measured in milliseconds per second.</p></article>
         </div>
-        <article class="card"><h3>Busy and backpressured time by subtask</h3><canvas id="flink-util-chart" class="chart" aria-label="Per-subtask busy and backpressured time chart"></canvas><div id="flink-util-legend" class="chart-legend"></div><p class="chart-note">The chart retains at most 30 seconds while this dashboard is open; the table above lists every reported subtask.</p></article>
+        <article class="card buffer-card">
+          <h3>In and out buffers by task</h3>
+          <div class="buffer-head">
+            <div class="chart-legend"><span style="--series-color:var(--buffer-in)">In buffer</span><span style="--series-color:var(--buffer-out)">Out buffer</span></div>
+            <strong>Now</strong>
+          </div>
+          <div id="flink-buffers"></div>
+          <div class="buffer-axis" id="flink-buffer-axis" hidden><span><b>30 s ago</b><b>Now</b></span></div>
+          <p id="flink-buffers-empty" class="empty">Waiting for Flink tasks.</p>
+        </article>
       </div>
       <article class="card"><h3>Operator record rates</h3><div class="table-wrap" id="flink-operators"></div></article>
       <article class="card"><h3>Worker JVM resources</h3><div class="table-wrap" id="flink-workers"></div></article>
@@ -191,7 +219,9 @@
     <footer>Read-only sampler · Requests only the selected dashboard while this browser tab is visible · Up to 10 samples per second · High-resolution browser chart history is bounded to 30 seconds.</footer>
   </main>
 
-  <script>
+  <script type="module">
+    import {loadMissingQueueSizes, taskBuffers, renderBufferChart} from '/static/task-buffers.mjs';
+
     const $ = id => document.getElementById(id);
     const REFRESH_MS = 100;
     const HISTORY_LIMIT = 300;
@@ -267,6 +297,7 @@
       node.hidden = !reason;
       node.textContent = reason;
     }
+
     function renderApplication(data) {
       setServices(data);
       const samples = data.traffic || [], latest = samples.at(-1), db = data.fake_db || {};
@@ -327,7 +358,7 @@
       table('flink-topology', ['Task chain','Receives from','Parallelism','State'], vertices.map(v => [
         v.name,(v.inputs || []).map(id => vertexNames.get(id) || id).join(' + ') || '—',v.parallelism,v.status
       ]),'No job topology reported.');
-      const tasks = vertices.flatMap(v => (v.subtasks || []).map(t => ({operator:v.name, ...t})));
+      const tasks = allTasks(flink);
       table('flink-subtasks', ['Operator / subtask','State','In / s','Out / s','Busy ms/s','Idle ms/s','Backpressure ms/s'], tasks.map(t => [
         `${t.operator} · ${t.subtask}`, t.status, fmt(t.records_in_per_second,1), fmt(t.records_out_per_second,1),
         fmt(t.busy_ms_per_second,1), fmt(t.idle_ms_per_second,1), fmt(t.backpressured_ms_per_second,1)
@@ -339,19 +370,19 @@
         w.id, w.cpu == null || w.cpu < 0 ? '—' : fmt(w.cpu * 100,1) + '%', w.used == null ? '—' : fmt(w.used / 1048576,1),
         w.max == null ? '—' : fmt(w.max / 1048576,1)
       ]));
-      appendHistory('flink', {incoming, outgoing, utilization:tasks.map(t => ({
-        key:`${t.operator} · ${t.subtask}`, busy:t.busy_ms_per_second, backpressured:t.backpressured_ms_per_second,
-      }))});
+      const buffers = taskBuffers(flink);
+      if (histories.flink.at(-1)?.jobId !== job?.id) histories.flink = [];
+      appendHistory('flink', {incoming, outgoing, buffers, jobId:job?.id}, data.sampled_at * 1000);
       drawChart('flink-record-chart', 'flink-record-legend', [
         {label:'Source task output / s', color:colors[0], values:histories.flink.map(s => s.incoming), times:histories.flink.map(s => s.time)},
         {label:'Sink task input / s', color:colors[1], values:histories.flink.map(s => s.outgoing), times:histories.flink.map(s => s.time)},
       ]);
-      const subtaskKeys = [...new Set(histories.flink.flatMap(s => s.utilization.map(t => t.key)))];
-      const utilizationSeries = subtaskKeys.flatMap((key, index) => [
-        {label:`${key} · busy`, color:colors[index % colors.length], values:histories.flink.map(s => s.utilization.find(t => t.key === key)?.busy ?? null), times:histories.flink.map(s => s.time)},
-        {label:`${key} · backpressure`, color:'#bc7979', values:histories.flink.map(s => s.utilization.find(t => t.key === key)?.backpressured ?? null), times:histories.flink.map(s => s.time)},
-      ]);
-      drawChart('flink-util-chart', 'flink-util-legend', utilizationSeries);
+      const haveReadings = [...buffers.values()].some(row => Number.isFinite(row.in) || Number.isFinite(row.out));
+      $('flink-buffers-empty').hidden = haveReadings;
+      $('flink-buffers-empty').textContent = buffers.size ? 'Waiting for Flink to report queue sizes.' : 'Waiting for Flink tasks.';
+      $('flink-buffer-axis').hidden = buffers.size === 0;
+      const blockedAt = data.last_db_blocked_ms >= job?.start_time ? data.last_db_blocked_ms : null;
+      renderBufferChart($('flink-buffers'), histories.flink, blockedAt);
       showFlinkUnavailable(flink);
     }
     function allTasks(flink) { return (flink?.vertices || []).flatMap(v => (v.subtasks || []).map(t => ({operator:v.name, ...t}))); }
@@ -462,7 +493,10 @@
         const response = await fetch(`/api/dashboards/${requested}${minuteQuery(requested)}`, {cache:'no-store'});
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Dashboard request failed');
-        if (requested === state.active) {
+        if (requested === 'flink' && state.active === requested && !document.hidden) {
+          await loadMissingQueueSizes(data.flink, $('flink-rest').href);
+        }
+        if (requested === state.active && !document.hidden) {
           renderers[requested](data);
           if ($('refresh-state').textContent !== 'Live') $('refresh-state').textContent = 'Live';
           const updated = ` · updated ${new Date(data.sampled_at * 1000).toLocaleTimeString()}`;
@@ -475,6 +509,7 @@
     function startPolling() { clearInterval(state.timer); refresh(); state.timer = setInterval(refresh, REFRESH_MS); }
     function activate(name) {
       if (state.active !== name) recovery = {};
+      if (state.active === 'flink' && name !== 'flink') histories.flink = [];
       state.active = name;
       $('flink-unavailable').hidden = true;
       document.querySelectorAll('.tab').forEach(button => button.setAttribute('aria-selected', String(button.dataset.view === name)));
@@ -482,7 +517,7 @@
       if (!document.hidden) startPolling();
     }
     document.querySelectorAll('.tab').forEach(button => button.addEventListener('click', () => activate(button.dataset.view)));
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInterval(state.timer); recovery = {}; } else startPolling(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInterval(state.timer); recovery = {}; histories.flink = []; } else startPolling(); });
     window.addEventListener('resize', () => { if (state.active === 'application') refresh(); });
     startPolling();
   </script>

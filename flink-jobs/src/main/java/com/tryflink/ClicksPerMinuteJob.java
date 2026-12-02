@@ -51,6 +51,7 @@ public final class ClicksPerMinuteJob {
 
     public static void main(String[] args) throws Exception {
         StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+        env.enableCheckpointing(10_000);
         StreamTableEnvironment tables = StreamTableEnvironment.create(env);
         tables.getConfig().setLocalTimeZone(java.time.ZoneId.of("UTC"));
         String runId = args.length == 0 ? "" : args[0];

@@ -9,10 +9,13 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 from flask import Flask, Response, jsonify, request, send_file
 
-from observability import dashboard_snapshot
+from observability import FAKEDB_URL, dashboard_snapshot
 from traffic_metrics import read_recent
 
 
@@ -23,6 +26,7 @@ app = Flask(__name__)
 
 lock = threading.RLock()
 simulator: subprocess.Popen | None = None
+last_db_blocked_ms: int | None = None
 state = {"running": False, "paused": False, "speed": 120, "message": "Ready"}
 
 
@@ -125,6 +129,65 @@ def dashboards():
     return send_file(ROOT / "dashboards.html")
 
 
+@app.get("/fault-injection")
+def fault_injection():
+    return send_file(ROOT / "fault-injection.html")
+
+
+@app.route("/api/faults/db-delay", methods=["GET", "PUT"])
+def db_delay():
+    global last_db_blocked_ms
+    url = FAKEDB_URL + "/write-delay"
+    updating = request.method == "PUT"
+    if updating:
+        url += "?" + urlencode({"ms": request.args.getlist("ms")}, doseq=True)
+    try:
+        with urlopen(Request(url, method="PUT" if updating else "GET"), timeout=2) as response:
+            delay = json.load(response)
+            if updating and delay["write_delay_ms"] is None:
+                last_db_blocked_ms = time.time_ns() // 1_000_000
+            return jsonify(delay)
+    except HTTPError as error:
+        if error.code == 400:
+            return jsonify(error=error.reason), 400
+        return jsonify(error=f"FakeDB returned HTTP {error.code}. Restart FakeDB to load the fault controls."), 502
+    except (OSError, ValueError):
+        return jsonify(error="FakeDB is unavailable. Start the stack from Traffic controls."), 503
+
+
+@app.route("/api/faults/taskmanager", methods=["GET", "POST"])
+def kill_taskmanager():
+    if request.method == "POST" and not request.is_json:
+        return jsonify(error="Expected a JSON request"), 415
+    try:
+        with lock:
+            containers = subprocess.run(
+                ["docker", "compose", "ps", "--all", "-q", "taskmanager"],
+                cwd=ROOT, check=True, capture_output=True, text=True, timeout=10,
+            ).stdout.splitlines()
+            if not containers:
+                return jsonify(error="No TaskManager container exists. Start the stack from Traffic controls."), 409
+            worker = containers[0]
+            state_result = subprocess.run(
+                ["docker", "inspect", "--format", "{{.State.Status}}", worker],
+                cwd=ROOT, check=True, capture_output=True, text=True, timeout=10,
+            )
+            running = state_result.stdout.strip() == "running"
+            if request.method == "GET":
+                return jsonify(running=running, container_id=worker)
+            if running:
+                subprocess.run(["docker", "kill", worker], cwd=ROOT, check=True, capture_output=True, text=True, timeout=10)
+            else:
+                subprocess.run(["docker", "start", worker], cwd=ROOT, check=True, capture_output=True, text=True, timeout=10)
+        return jsonify(running=not running, container_id=worker)
+    except subprocess.TimeoutExpired:
+        return jsonify(error="Docker timed out. Check the worker in the Flink UI."), 504
+    except subprocess.CalledProcessError as error:
+        return jsonify(error=(error.stderr or "").strip() or "Docker could not kill the TaskManager."), 503
+    except OSError:
+        return jsonify(error="Docker is unavailable. Check that Docker is running."), 503
+
+
 @app.get("/api/dashboards/<name>")
 def dashboard_data(name):
     if name not in {"application", "kafka", "flink", "windowing", "fault-tolerance", "correctness"}:
@@ -132,7 +195,10 @@ def dashboard_data(name):
     minute = request.args.get("minute", type=int)
     if "minute" in request.args and (minute is None or not 0 <= minute <= 253402300740000 or minute % 60000):
         return jsonify({"error": "Expected an event-time minute in epoch milliseconds"}), 400
-    return jsonify(dashboard_snapshot(name, minute))
+    data = dashboard_snapshot(name, minute)
+    if name == "flink":
+        data["last_db_blocked_ms"] = last_db_blocked_ms
+    return jsonify(data)
 
 
 @app.get("/api/status")

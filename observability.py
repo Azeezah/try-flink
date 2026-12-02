@@ -20,12 +20,13 @@ from traffic_metrics import HEADER, RECORD, read_recent
 
 ROOT = Path(__file__).resolve().parent
 FLINK_URL = "http://127.0.0.1:8081"
-FAKEDB_URL = "http://127.0.0.1:8090/metrics"
+FAKEDB_URL = "http://127.0.0.1:8090"
 REDPANDA_METRICS_URL = "http://127.0.0.1:19644/public_metrics"
 TOPIC = "youtube-clicks"
 
 EXECUTION_METRICS = ("numRecordsInPerSecond", "numRecordsOutPerSecond", "busyTimeMsPerSecond",
-                     "idleTimeMsPerSecond", "backPressuredTimeMsPerSecond")
+                     "idleTimeMsPerSecond", "backPressuredTimeMsPerSecond",
+                     "buffers.inputQueueSize", "buffers.outputQueueSize")
 WINDOW_METRICS = ("currentInputWatermark", "currentOutputWatermark", "currentEmitEventTimeLag",
                   "watermarkLag", "activeVideoWindows", "lateAccepted")
 WORKER_METRICS = ("Status.JVM.CPU.Load", "Status.JVM.Memory.Heap.Used", "Status.JVM.Memory.Heap.Max")
@@ -62,7 +63,7 @@ def _number(value):
 
 
 def _fetch_fake_db():
-    data, error = _get_json(FAKEDB_URL)
+    data, error = _get_json(FAKEDB_URL + "/metrics")
     if data is None:
         return {"available": False, "error": error}
     return {"available": True, **data}
@@ -226,6 +227,8 @@ def _flink_snapshot(view):
                         busy_ms_per_second=_pick_metric(metrics, "busyTimeMsPerSecond"),
                         idle_ms_per_second=_pick_metric(metrics, "idleTimeMsPerSecond"),
                         backpressured_ms_per_second=_pick_metric(metrics, "backPressuredTimeMsPerSecond"),
+                        input_queue_bytes=_pick_metric(metrics, "buffers.inputQueueSize"),
+                        output_queue_bytes=_pick_metric(metrics, "buffers.outputQueueSize"),
                     )
                 vertex["subtasks"].append(task)
         vertices.append(vertex)
@@ -382,7 +385,7 @@ def _redpanda_snapshot():
 
 def _comparison(minute):
     path = ROOT / ".click-audit.sqlite"
-    endpoint = FAKEDB_URL.rsplit("/", 1)[0] + "/audit?"
+    endpoint = FAKEDB_URL + "/audit?"
     actual, error = _get_json(endpoint + ("closed=1" if minute is None else urlencode({"minute": minute})))
     actual = actual or {}
     watermark = actual.get("watermark_ms")

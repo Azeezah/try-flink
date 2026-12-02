@@ -548,7 +548,15 @@
         refresh();
         return true;
       };
-      timestamp.onclick = () => { if (slider.disabled) return; editor.value = new Date(selectedMinutes[prefix]).toISOString().slice(0,16).replace('T',' '); timestamp.hidden = true; editor.hidden = false; editor.focus(); editor.select(); };
+      timestamp.onclick = () => {
+        if (slider.disabled) return;
+        editor.value = new Date(selectedMinutes[prefix]).toISOString().slice(0,16).replace('T',' ');
+        timestamp.hidden = true;
+        editor.hidden = false;
+        editor.focus();
+        const end = editor.value.length;
+        editor.setSelectionRange(end, end);
+      };
       editor.addEventListener('keydown', event => {
         if (event.key === 'Enter') { event.preventDefault(); if (commitMinuteText()) timestamp.hidden = false; }
         if (event.key === 'Escape') { editor.value = new Date(selectedMinutes[prefix]).toISOString().slice(0,16).replace('T',' '); editor.hidden = true; timestamp.hidden = false; }

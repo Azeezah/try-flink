@@ -37,6 +37,13 @@
     .two { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .three { grid-template-columns:repeat(3,minmax(0,1fr)); }
     .card { min-width:0; border:1px solid var(--line); border-radius:11px; background:var(--surface); padding:16px; box-shadow:0 1px 2px #263b4310; }
+    .minute-picker { display:grid; grid-template-columns:auto minmax(120px,1fr) auto auto; align-items:center; gap:12px; }
+    .minute-picker label { font-weight:600; white-space:nowrap; }
+    .minute-picker input[type="range"] { width:100%; accent-color:#2878bd; }
+    .minute-value { border:0; padding:4px 0; background:transparent; color:var(--muted); font:inherit; font-variant-numeric:tabular-nums; white-space:nowrap; cursor:pointer; text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; }
+    .minute-editor { width:190px; padding:6px; border:1px solid var(--line); border-radius:7px; font:inherit; font-variant-numeric:tabular-nums; }
+    .minute-editor[hidden] { display:none; }
+    @media(max-width:640px) { .minute-picker { grid-template-columns:1fr auto; gap:8px 12px; } .minute-picker label { grid-column:1/-1; } .minute-picker input[type="range"] { grid-column:1/-1; grid-row:2; } }
     .kpi-label { display:block; color:var(--muted); font-size:12px; }
     .kpi-value { display:block; margin-top:5px; font-size:25px; font-weight:700; letter-spacing:-.025em; overflow-wrap:anywhere; }
     .kpi-foot { display:block; margin-top:4px; color:var(--muted); font-size:11px; }
@@ -85,13 +92,16 @@
     footer { margin-top:20px; color:var(--muted); font-size:11px; }
     @media (max-width:950px) { .kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     @media (max-width:640px) { .shell { padding:20px 13px 36px; } header { flex-direction:column; } .header-links { justify-content:flex-start; }.two,.three { grid-template-columns:1fr; }.view-heading { align-items:flex-start; flex-direction:column; }.sample-note { white-space:normal; } }
+  
   </style>
+  <link rel="stylesheet" href="/static/app-shell.css">
 </head>
 <body>
+<div class="app-layout"><aside class="app-sidebar"><a class="brand" href="/">TRY FLINK</a><nav aria-label="Main navigation"><a href="/" data-page="traffic">Traffic controls</a><a href="/dashboards" data-page="dashboards" aria-current="page">Dashboards</a><a href="/fault-injection" data-page="faults">Fault injection</a></nav></aside><div class="app-content">
   <main class="shell">
     <header>
       <div><div class="eyebrow">Try Flink · Read-only</div><h1>Observability dashboards</h1><p>See how events move from the simulator through Kafka and Flink to FakeDB.</p></div>
-      <nav class="header-links" aria-label="Related tools"><a href="/">Traffic controls</a><a href="/fault-injection">Fault injection</a><a id="flink-rest" href="http://localhost:8081" target="_blank" rel="noreferrer">Flink UI</a><a href="http://localhost:8080/overview" target="_blank" rel="noreferrer">Redpanda Console</a><a href="http://localhost:8090/metrics" target="_blank" rel="noreferrer">FakeDB metrics</a></nav>
+      <nav class="header-links" aria-label="Monitoring tools"><a id="flink-rest" href="http://localhost:8081" target="_blank" rel="noreferrer">Flink UI</a><a href="http://localhost:8080/overview" target="_blank" rel="noreferrer">Redpanda Console</a><a href="http://localhost:8090/metrics" target="_blank" rel="noreferrer">FakeDB metrics</a></nav>
     </header>
 
     <div class="statusbar">
@@ -120,7 +130,7 @@
         <article class="card"><span class="kpi-label">Clicks in received results</span><strong class="kpi-value" id="app-received">—</strong><span class="kpi-foot">Sum of aggregate counts for this minute</span></article>
         <article class="card"><span class="kpi-label">End-to-end latency</span><strong class="kpi-value" id="app-e2e">—</strong><span class="kpi-foot">First click generated to receipt of its aggregate · latest output</span></article>
       </div>
-      <article class="card"><label>Event minute (UTC) <input type="datetime-local" id="app-minute"></label> <button class="quiet-button" type="button" id="app-live">Latest</button> <span id="app-period"></span></article>
+      <article class="card minute-picker"><label for="app-minute">Event minute (UTC)</label><input type="range" id="app-minute" step="60000" aria-label="Select event minute"><button class="quiet-button" type="button" id="app-live">Latest</button><button class="minute-value" type="button" id="app-minute-value" aria-label="Edit selected event minute">Waiting for data</button><input class="minute-editor" type="text" id="app-minute-editor" inputmode="numeric" placeholder="YYYY-MM-DD HH:mm" aria-label="Edit event minute in UTC" hidden><span id="app-period" hidden></span></article>
       <div class="grid two">
         <article class="card"><h3>Generated and delivered traffic</h3><canvas id="app-traffic-chart" class="chart" aria-label="Traffic rates chart"></canvas><div id="app-traffic-legend" class="chart-legend"></div><p id="app-traffic-note" class="chart-note">Waiting for traffic samples.</p></article>
       <article class="card"><h3>Clicks per video for the selected minute</h3><div class="table-wrap" id="app-videos"></div></article>
@@ -206,7 +216,7 @@
 
     <section class="view" id="view-correctness" role="tabpanel" hidden>
       <div class="view-heading"><div><h2>Correctness</h2><p>Compare independently counted Kafka deliveries with the aggregate rows that reached FakeDB for the same run, video and minute.</p></div></div>
-      <article class="card"><label>Event minute (UTC) <input type="datetime-local" id="correct-minute"></label> <button class="quiet-button" type="button" id="correct-live">Latest</button> <span id="correct-period"></span><p id="correct-status"></p></article>
+      <article class="card minute-picker"><label for="correct-minute">Event minute (UTC)</label><input type="range" id="correct-minute" step="60000" aria-label="Select event minute"><button class="quiet-button" type="button" id="correct-live">Latest</button><button class="minute-value" type="button" id="correct-minute-value" aria-label="Edit selected event minute">Waiting for data</button><input class="minute-editor" type="text" id="correct-minute-editor" inputmode="numeric" placeholder="YYYY-MM-DD HH:mm" aria-label="Edit event minute in UTC" hidden><span id="correct-period" hidden></span></article>
       <div class="grid kpis">
         <article class="card"><span class="kpi-label">Matched groups</span><strong class="kpi-value" id="correct-matched">—</strong><span class="kpi-foot">Selected closed minute</span></article>
         <article class="card"><span class="kpi-label">Missing groups</span><strong class="kpi-value" id="correct-missing">—</strong><span class="kpi-foot">Expected a result and received none</span></article>
@@ -217,7 +227,7 @@
 
     <div id="flink-unavailable" class="notice" style="margin-top:14px" hidden></div>
     <footer>Read-only sampler · Requests only the selected dashboard while this browser tab is visible · Up to 10 samples per second · High-resolution browser chart history is bounded to 30 seconds.</footer>
-  </main>
+  </main></div></div>
 
   <script type="module">
     import {loadMissingQueueSizes, taskBuffers, renderBufferChart} from '/static/task-buffers.mjs';
@@ -228,6 +238,7 @@
     const HISTORY_WINDOW_MS = 30_000;
     const histories = {kafka: [], flink: [], windowing: [], 'fault-tolerance': [], correctness: []};
     const state = {active: 'application', timer: null, busy: false, watermarkBase: null};
+    const selectedMinutes = {app: null, correct: null};
     const colors = ['#527ba2', '#b26767', '#6d9b78', '#9b83bd'];
 
     function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])); }
@@ -302,6 +313,7 @@
       setServices(data);
       const samples = data.traffic || [], latest = samples.at(-1), db = data.fake_db || {};
       const comparison = data.comparison, rows = comparison.rows;
+      renderMinutePicker('app', comparison);
       text('app-processed',fmt(data.fired_clicks));
       text('app-period', period(comparison));
       text('app-generated', fmtRate(latest?.attempted));
@@ -461,8 +473,8 @@
     function renderCorrectness(data) {
       setServices(data);
       const comparison = data.comparison, rows = comparison.rows;
+      renderMinutePicker('correct', comparison);
       text('correct-period', period(comparison));
-      text('correct-status', comparison.message);
       const count = status => rows.filter(r => r.status === status).length;
       const show = (id, value) => text(id, comparison.closed ? fmt(value) : '—');
       show('correct-matched', count('Matched'));
@@ -476,15 +488,76 @@
     function period(comparison) {
       return comparison.minute == null ? comparison.message : new Date(comparison.minute).toISOString().slice(0,16).replace('T',' ') + ' UTC';
     }
+    function renderMinutePicker(prefix, comparison) {
+      const slider = $(`${prefix}-minute`), output = $(`${prefix}-minute-value`), editor = $(`${prefix}-minute-editor`);
+      const bounds = comparison.minute_bounds || {};
+      const min = bounds.min ?? bounds.max ?? comparison.minute;
+      const max = bounds.max ?? comparison.minute;
+      if (min == null || max == null) {
+        slider.disabled = true;
+        output.disabled = true;
+        output.textContent = 'No event minutes yet';
+        return;
+      }
+      slider.disabled = false;
+      output.disabled = false;
+      slider.min = min;
+      slider.max = max;
+      if (selectedMinutes[prefix] == null) selectedMinutes[prefix] = comparison.minute ?? max;
+      selectedMinutes[prefix] = Math.max(min, Math.min(max, selectedMinutes[prefix]));
+      slider.value = selectedMinutes[prefix];
+      output.textContent = new Date(Number(slider.value)).toISOString().slice(0,16).replace('T',' ') + ' UTC';
+      if (editor.hidden) editor.value = new Date(Number(slider.value)).toISOString().slice(0,16).replace('T',' ');
+    }
     function minuteQuery(view) {
       const prefix = {application:'app',correctness:'correct'}[view];
-      const value = prefix && $(prefix + '-minute').value;
-      return value ? '?minute=' + Date.parse(value + ':00Z') : '';
+      const value = prefix && selectedMinutes[prefix];
+      return value == null ? '' : '?minute=' + value;
     }
     for (const prefix of ['app','correct']) {
-      $(prefix + '-live').onclick = () => { $(prefix + '-minute').value = ''; refresh(); };
+      const slider = $(`${prefix}-minute`);
+      const timestamp = $(`${prefix}-minute-value`), editor = $(`${prefix}-minute-editor`);
+      slider.addEventListener('input', () => {
+        selectedMinutes[prefix] = Number(slider.value);
+        $(`${prefix}-minute-value`).textContent = new Date(selectedMinutes[prefix]).toISOString().slice(0,16).replace('T',' ') + ' UTC';
+      });
+      slider.addEventListener('change', refresh);
+      const commitMinuteText = () => {
+        const match = editor.value.trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/);
+        if (!match) { editor.setCustomValidity('Enter UTC time as YYYY-MM-DD HH:mm.'); editor.reportValidity(); return false; }
+        const [, year, month, day, hour, minute] = match.map((part, i) => i ? Number(part) : part);
+        const candidate = Date.UTC(year, month - 1, day, hour, minute);
+        const date = new Date(candidate);
+        if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day || date.getUTCHours() !== hour || date.getUTCMinutes() !== minute || candidate < Number(slider.min) || candidate > Number(slider.max)) {
+          editor.setCustomValidity('Enter a valid UTC minute within the available data range.'); editor.reportValidity(); return false;
+        }
+        editor.setCustomValidity('');
+        selectedMinutes[prefix] = candidate;
+        slider.value = selectedMinutes[prefix];
+        timestamp.textContent = new Date(selectedMinutes[prefix]).toISOString().slice(0,16).replace('T',' ') + ' UTC';
+        editor.hidden = true;
+        refresh();
+        return true;
+      };
+      timestamp.onclick = () => {
+        if (slider.disabled) return;
+        editor.value = new Date(selectedMinutes[prefix]).toISOString().slice(0,16).replace('T',' ');
+        timestamp.hidden = true;
+        editor.hidden = false;
+        editor.focus();
+        const end = editor.value.length;
+        editor.setSelectionRange(end, end);
+      };
+      editor.addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); if (commitMinuteText()) timestamp.hidden = false; }
+        if (event.key === 'Escape') { editor.value = new Date(selectedMinutes[prefix]).toISOString().slice(0,16).replace('T',' '); editor.hidden = true; timestamp.hidden = false; }
+      });
+      editor.addEventListener('blur', () => { if (commitMinuteText()) timestamp.hidden = false; });
+      $(`${prefix}-live`).onclick = () => { selectedMinutes[prefix] = null; refresh(); };
     }
     const renderers = {application:renderApplication,kafka:renderKafka,flink:renderFlink,windowing:renderWindowing,'fault-tolerance':renderFaultTolerance,correctness:renderCorrectness};
+    const tabHashes = {application:'application',kafka:'kafka',flink:'flink-execution',windowing:'windowing','fault-tolerance':'fault-tolerance',correctness:'correctness'};
+    const viewsByHash = Object.fromEntries(Object.entries(tabHashes).map(([view, hash]) => [hash, view]));
 
     async function refresh() {
       if (state.busy || document.hidden) return;
@@ -507,19 +580,23 @@
       } finally { state.busy = false; }
     }
     function startPolling() { clearInterval(state.timer); refresh(); state.timer = setInterval(refresh, REFRESH_MS); }
-    function activate(name) {
+    function activate(name, syncUrl = true) {
+      if (!renderers[name]) name = 'application';
       if (state.active !== name) recovery = {};
       if (state.active === 'flink' && name !== 'flink') histories.flink = [];
       state.active = name;
+      const hash = `#${tabHashes[name]}`;
+      if (syncUrl && location.hash !== hash) history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
       $('flink-unavailable').hidden = true;
       document.querySelectorAll('.tab').forEach(button => button.setAttribute('aria-selected', String(button.dataset.view === name)));
       document.querySelectorAll('.view').forEach(section => section.hidden = section.id !== `view-${name}`);
       if (!document.hidden) startPolling();
     }
     document.querySelectorAll('.tab').forEach(button => button.addEventListener('click', () => activate(button.dataset.view)));
+    window.addEventListener('hashchange', () => activate(viewsByHash[decodeURIComponent(location.hash.slice(1))] || 'application', false));
     document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInterval(state.timer); recovery = {}; histories.flink = []; } else startPolling(); });
     window.addEventListener('resize', () => { if (state.active === 'application') refresh(); });
-    startPolling();
+    activate(viewsByHash[decodeURIComponent(location.hash.slice(1))] || 'application');
   </script>
 </body>
 </html>

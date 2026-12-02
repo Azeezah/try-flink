@@ -26,11 +26,13 @@
     [role="status"] { margin: 12px 0 0; }
     #retry { margin-top: 8px; }
     code { white-space: nowrap; }
+  
   </style>
+  <link rel="stylesheet" href="/static/app-shell.css">
 </head>
 <body>
+<div class="app-layout"><aside class="app-sidebar"><a class="brand" href="/">TRY FLINK</a><nav aria-label="Main navigation"><a href="/" data-page="traffic">Traffic controls</a><a href="/dashboards" data-page="dashboards">Dashboards</a><a href="/fault-injection" data-page="faults" aria-current="page">Fault injection</a></nav></aside><div class="app-content">
   <main>
-    <nav aria-label="Related tools"><a href="/">Traffic controls</a><a href="/dashboards">Dashboards</a></nav>
     <h1>Fault injection</h1>
     <section>
       <div class="row">
@@ -49,7 +51,7 @@
       <button type="button" id="kill">Checking TaskManager…</button>
       <p role="status" id="kill-status"></p>
     </section>
-  </main>
+  </main></div></div>
   <script type="module">
     const byId = id => document.getElementById(id);
     const delay = byId('delay');

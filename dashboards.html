@@ -43,8 +43,7 @@
     .minute-value { border:0; padding:4px 0; background:transparent; color:var(--muted); font:inherit; font-variant-numeric:tabular-nums; white-space:nowrap; cursor:pointer; text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; }
     .minute-editor { width:190px; padding:6px; border:1px solid var(--line); border-radius:7px; font:inherit; font-variant-numeric:tabular-nums; }
     .minute-editor[hidden] { display:none; }
-    .minute-status { grid-column:1/-1; }
-    @media(max-width:640px) { .minute-picker { grid-template-columns:1fr auto; gap:8px 12px; } .minute-picker label { grid-column:1/-1; } .minute-picker input[type="range"] { grid-column:1/-1; grid-row:2; } .minute-status { grid-column:1/-1; } }
+    @media(max-width:640px) { .minute-picker { grid-template-columns:1fr auto; gap:8px 12px; } .minute-picker label { grid-column:1/-1; } .minute-picker input[type="range"] { grid-column:1/-1; grid-row:2; } }
     .kpi-label { display:block; color:var(--muted); font-size:12px; }
     .kpi-value { display:block; margin-top:5px; font-size:25px; font-weight:700; letter-spacing:-.025em; overflow-wrap:anywhere; }
     .kpi-foot { display:block; margin-top:4px; color:var(--muted); font-size:11px; }
@@ -217,7 +216,7 @@
 
     <section class="view" id="view-correctness" role="tabpanel" hidden>
       <div class="view-heading"><div><h2>Correctness</h2><p>Compare independently counted Kafka deliveries with the aggregate rows that reached FakeDB for the same run, video and minute.</p></div></div>
-      <article class="card minute-picker"><label for="correct-minute">Event minute (UTC)</label><input type="range" id="correct-minute" step="60000" aria-label="Select event minute"><button class="quiet-button" type="button" id="correct-live">Latest</button><button class="minute-value" type="button" id="correct-minute-value" aria-label="Edit selected event minute">Waiting for data</button><input class="minute-editor" type="text" id="correct-minute-editor" inputmode="numeric" placeholder="YYYY-MM-DD HH:mm" aria-label="Edit event minute in UTC" hidden><p class="minute-status" id="correct-status"></p><span id="correct-period" hidden></span></article>
+      <article class="card minute-picker"><label for="correct-minute">Event minute (UTC)</label><input type="range" id="correct-minute" step="60000" aria-label="Select event minute"><button class="quiet-button" type="button" id="correct-live">Latest</button><button class="minute-value" type="button" id="correct-minute-value" aria-label="Edit selected event minute">Waiting for data</button><input class="minute-editor" type="text" id="correct-minute-editor" inputmode="numeric" placeholder="YYYY-MM-DD HH:mm" aria-label="Edit event minute in UTC" hidden><span id="correct-period" hidden></span></article>
       <div class="grid kpis">
         <article class="card"><span class="kpi-label">Matched groups</span><strong class="kpi-value" id="correct-matched">—</strong><span class="kpi-foot">Selected closed minute</span></article>
         <article class="card"><span class="kpi-label">Missing groups</span><strong class="kpi-value" id="correct-missing">—</strong><span class="kpi-foot">Expected a result and received none</span></article>
@@ -476,7 +475,6 @@
       const comparison = data.comparison, rows = comparison.rows;
       renderMinutePicker('correct', comparison);
       text('correct-period', period(comparison));
-      text('correct-status', comparison.message);
       const count = status => rows.filter(r => r.status === status).length;
       const show = (id, value) => text(id, comparison.closed ? fmt(value) : '—');
       show('correct-matched', count('Matched'));

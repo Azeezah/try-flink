@@ -18,6 +18,7 @@ from socketserver import StreamRequestHandler, ThreadingTCPServer
 write_delay_ms = max(0.0, float(os.getenv("FAKE_DB_WRITE_DELAY_MS", "0")))
 MAX_WRITE_DELAY_MS = max(1000, math.ceil(write_delay_ms))
 lock = threading.RLock()
+delay_changed = threading.Condition(lock)
 AUDIT_PATH = os.getenv("OUTPUT_AUDIT_PATH", "/tmp/click-output.sqlite")
 audit = None
 sink_watermark = None
@@ -108,12 +109,17 @@ class FakeDBRequestHandler(StreamRequestHandler):
                 self.wfile.write(b"OK\n")
                 continue
             began = time.monotonic()
-            with lock:
-                delay_ms = write_delay_ms
-            if delay_ms:
-                time.sleep(delay_ms / 1000)
-            now = time.time()
-            with lock:
+            with delay_changed:
+                while True:
+                    if write_delay_ms is None:
+                        delay_changed.wait()
+                        continue
+                    # Time already spent waiting counts toward the new delay.
+                    remaining = write_delay_ms / 1000 - (time.monotonic() - began)
+                    if remaining <= 0:
+                        break
+                    delay_changed.wait(remaining)
+                now = time.time()
                 if value.get("kind") == "window":
                     received = int(now * 1000)
                     last_window = {**value, "received_ms": received}
@@ -155,14 +161,15 @@ class MetricsHandler(BaseHTTPRequestHandler):
             return
         try:
             value, = parse_qs(url.query, keep_blank_values=True).get("ms", [])
-            delay_ms = int(value)
-            if not 0 <= delay_ms <= MAX_WRITE_DELAY_MS:
+            delay_ms = None if value == "infinite" else int(value)
+            if delay_ms is not None and not 0 <= delay_ms <= MAX_WRITE_DELAY_MS:
                 raise ValueError
         except ValueError:
-            self.send_error(400, f"Expected an integer from 0 to {MAX_WRITE_DELAY_MS} ms")
+            self.send_error(400, f"Expected an integer from 0 to {MAX_WRITE_DELAY_MS} ms or 'infinite'")
             return
-        with lock:
+        with delay_changed:
             write_delay_ms = delay_ms
+            delay_changed.notify_all()
         self.send_delay()
 
     def do_GET(self):

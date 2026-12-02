@@ -19,7 +19,7 @@ Then open http://localhost:5000, and click the play button.  This will run the d
 
 Open [Fault injection](http://localhost:5000/fault-injection) during a run to try either experiment.
 
-- Move **FakeDB write delay** to add up to one second per result before FakeDB acknowledges the write. The change applies to the next write on the existing connection. Move the slider to zero to clear it. Restarting FakeDB restores the startup value from `FAKE_DB_WRITE_DELAY_MS`.
+- Move **FakeDB write delay** all the way right to ∞ to hold writes indefinitely. Moving it back applies the selected delay to pending writes, counting time already spent waiting. At 0 ms they resume immediately on the same connection. Restarting FakeDB restores the startup value from `FAKE_DB_WRITE_DELAY_MS`.
 - Click **Kill one TaskManager** to force-stop one worker in this Compose project. The page shows the container ID and its `docker start` command. If the job has already failed, use Restart on the traffic controls to submit a fresh run.
 
 # Architecture

@@ -37,9 +37,9 @@
         <h2><label for="delay">FakeDB write delay</label></h2>
         <output id="delay-value" for="delay">—</output>
       </div>
-      <p id="delay-help">Add a delay before FakeDB acknowledges each result. Set it to 0 ms to restore full speed.</p>
-      <input type="range" id="delay" min="0" max="1000" step="1" value="0" aria-describedby="delay-help" disabled>
-      <div class="row limits"><span>0 ms</span><span id="limit">1,000 ms</span></div>
+      <p id="delay-help">Move all the way right to hold writes indefinitely. Move left to resume, or set 0 ms for full speed.</p>
+      <input type="range" id="delay" min="0" max="1001" step="1" value="0" aria-describedby="delay-help" disabled>
+      <div class="row limits"><span>0 ms</span><span>∞</span></div>
       <p role="status" id="delay-status">Reading current delay…</p>
       <button type="button" id="retry" hidden>Read current delay</button>
     </section>
@@ -58,7 +58,15 @@
     const retry = byId('retry');
     const kill = byId('kill');
     const killStatus = byId('kill-status');
-    const ms = value => Number(value).toLocaleString() + ' ms';
+    function showDelay(value) {
+      const label = value === null ? '∞ (indefinite)' : Number(value).toLocaleString() + ' ms';
+      delayValue.value = label;
+      delay.setAttribute('aria-valuetext', label);
+    }
+
+    function selectedDelay() {
+      return delay.value === delay.max ? null : Number(delay.value);
+    }
 
     async function api(url, options) {
       const response = await fetch(url, {cache: 'no-store', ...options});
@@ -73,12 +81,11 @@
       delayStatus.textContent = save ? 'Applying delay…' : 'Reading current delay…';
       try {
         const data = save
-          ? await api('/api/faults/db-delay?ms=' + delay.value, {method: 'PUT'})
+          ? await api('/api/faults/db-delay?ms=' + (selectedDelay() ?? 'infinite'), {method: 'PUT'})
           : await api('/api/faults/db-delay');
-        delay.max = data.max_delay_ms;
-        delay.value = data.write_delay_ms;
-        delayValue.value = ms(data.write_delay_ms);
-        byId('limit').textContent = ms(data.max_delay_ms);
+        delay.max = data.max_delay_ms + 1;
+        delay.value = data.write_delay_ms ?? delay.max;
+        showDelay(data.write_delay_ms);
         delayStatus.textContent = save ? 'Delay applied.' : '';
         delay.disabled = false;
       } catch (error) {
@@ -88,7 +95,7 @@
       }
     }
 
-    delay.oninput = () => { delayValue.value = ms(delay.value); };
+    delay.oninput = () => showDelay(selectedDelay());
     delay.onchange = () => updateDelay(true);
     retry.onclick = () => updateDelay(false);
     window.addEventListener('pageshow', () => updateDelay(false));

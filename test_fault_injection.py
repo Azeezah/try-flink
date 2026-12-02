@@ -1,9 +1,11 @@
 import atexit
 import http.client
 import importlib
+import select
 import socket
 import subprocess
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -30,30 +32,50 @@ class FaultInjectionTests(unittest.TestCase):
             with peer:
                 handler(peer, ("127.0.0.1", 0), None)
 
-        worker = threading.Thread(target=serve)
+        worker = threading.Thread(target=serve, daemon=True)
         worker.start()
         self.addCleanup(worker.join, 2)
         self.addCleanup(client.close)
         return client
 
-    def test_delay_changes_on_an_open_sink_connection(self):
+    def connect_db_controls(self):
         def connect(http_connection):
             http_connection.sock = self.connect_handler(fake_db.MetricsHandler)
 
+        return patch.object(http.client.HTTPConnection, "connect", connect)
+
+    def test_delay_changes_on_an_open_sink_connection(self):
         sink = self.connect_handler(fake_db.FakeDBRequestHandler)
-        with sink.makefile("rb") as acknowledgements, patch.object(http.client.HTTPConnection, "connect", connect), \
-             patch.object(fake_db, "write_delay_ms", 10), patch.object(fake_db.time, "sleep") as sleep:
+        with sink.makefile("rb") as acknowledgements, self.connect_db_controls(), patch.object(fake_db, "write_delay_ms", 10):
             path = "/api/faults/db-delay"
             self.assertEqual(self.client.get(path).json["write_delay_ms"], 10)
             for delay in (150, 0):
                 self.assertEqual(self.client.put(f"{path}?ms={delay}").json["write_delay_ms"], delay)
                 self.assertEqual(fake_db.metrics_snapshot()["write_delay_ms"], delay)
+                start = time.monotonic()
                 sink.sendall(b'{}\n')
                 self.assertEqual(acknowledgements.readline(), b'OK\n')
-            sleep.assert_called_once_with(0.15)
+                self.assertGreaterEqual(time.monotonic() - start, delay / 1000)
             for invalid in ("", "?ms=-1", "?ms=bad", f"?ms={fake_db.MAX_WRITE_DELAY_MS + 1}", "?ms=0&ms=1"):
                 self.assertEqual(self.client.put(path + invalid).status_code, 400)
             self.assertEqual(self.client.get(path).json["write_delay_ms"], 0)
+
+    def test_infinite_delay_holds_and_releases_pending_writes(self):
+        path = "/api/faults/db-delay"
+        sinks = [self.connect_handler(fake_db.FakeDBRequestHandler) for _ in range(2)]
+        with self.connect_db_controls(), patch.object(fake_db, "write_delay_ms", 0):
+            for resume_delay in (40, 0):
+                self.assertIsNone(self.client.put(path + "?ms=infinite").json["write_delay_ms"])
+                for sink in sinks:
+                    sink.sendall(b'{}\n')
+                try:
+                    self.assertEqual(select.select(sinks, [], [], 0.1)[0], [])
+                    self.assertIsNone(self.client.get(path).json["write_delay_ms"])
+                    self.assertIsNone(fake_db.metrics_snapshot()["write_delay_ms"])
+                finally:
+                    self.assertEqual(self.client.put(f"{path}?ms={resume_delay}").status_code, 200)
+                for sink in sinks:
+                    self.assertEqual(sink.recv(3, socket.MSG_WAITALL), b'OK\n')
 
     @patch("app.subprocess.run")
     def test_kill_selects_one_running_worker_in_this_project(self, run):

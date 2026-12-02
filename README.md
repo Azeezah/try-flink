@@ -4,8 +4,9 @@ Sep 23, 2026:  Will finally try out Flink.  Will simulate some load and tune a F
 # Setup
 1. Install docker ([download the .dmg from the website](https://www.docker.com/products/docker-desktop/) because homebrew has dropped support for intel mac).
 2. `python3 -m pip install -r requirements.txt` This installs Flask and the Kafka client.
-<br>
-Docker will handle downloading everything else.
+3. Install Node.js and npm, then run `cd frontend && npm ci && npm run build` to compile the Svelte UI into `static/app`.
+
+Docker will handle downloading the runtime services and Flink job dependencies.
 
 # How to run it via the control panel
 
@@ -20,11 +21,15 @@ Then open http://localhost:5000, and click the play button.  This will run the d
 Open [Fault injection](http://localhost:5000/fault-injection) during a run to try either experiment.
 
 - Move **FakeDB write delay** all the way right to ∞ to hold writes indefinitely. Moving it back applies the selected delay to pending writes, counting time already spent waiting. At 0 ms they resume immediately on the same connection. Restarting FakeDB restores the startup value from `FAKE_DB_WRITE_DELAY_MS`.
-- Click **Kill one TaskManager** to force-stop one worker in this Compose project. The page shows the container ID and its `docker start` command. If the job has already failed, use Restart on the traffic controls to submit a fresh run.
+- Use the **Stop TaskManager** / **Start TaskManager** toggle to stop and restart one worker in this Compose project. If the job has already failed, use Restart on the traffic controls to submit a fresh run.
 
 # Architecture
 
 click-simulator → kafka → flink → fakeDB
+
+The Svelte frontend lives in `frontend/src`: `pages/` holds the three routed pages and `lib/` holds shared navigation, metrics, tables, charts, and topology components. Rebuild it with `cd frontend && npm run build` after changing frontend code.
+
+For live frontend development, start `python3 app.py` in one terminal, then run `cd frontend && npm run dev` in another and open the Vite URL it prints. The dev server proxies `/api` requests to Flask.
 
 # How to run it manually
 
@@ -74,6 +79,8 @@ View FakeDB's metrics: http://localhost:8090/metrics
 View the six read-only observability dashboards: http://localhost:5000/dashboards. They sample only the selected dashboard while its browser tab is visible, up to 10 times per second, and keep 30 seconds of high-resolution browser chart history. They add no monitoring containers or time-series database. Flink REST requests can take longer than 100 ms, so actual sampling is best-effort and can be slower. If the stack was already running when this port mapping was added, run `docker compose up -d` once to expose Redpanda metrics on the local-only dashboard port.
 
 The traffic chart is available within the control panel: http://localhost:5000.
+
+The traffic chart supports live 15-minute data, preset windows up to 7 days, and a custom start/end range. Historical requests are reduced on the server to min/max samples in a bounded number of time buckets, so a wide range does not send the full sample file to the browser.
 
 | Dashboard | What it measures |
 | --- | --- |

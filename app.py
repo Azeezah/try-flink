@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import atexit
-import math
 import os
 import subprocess
 import threading
@@ -17,7 +16,7 @@ from urllib.request import Request, urlopen
 from flask import Flask, Response, jsonify, request, send_file
 
 from observability import FAKEDB_URL, dashboard_snapshot
-from traffic_metrics import read_range, read_recent
+from traffic_metrics import read_recent
 
 
 ROOT = Path(__file__).resolve().parent
@@ -218,24 +217,6 @@ def traffic_metrics():
         mimetype="application/octet-stream",
         headers={"Cache-Control": "no-store"},
     )
-
-
-@app.get("/api/traffic/history")
-def traffic_history():
-    try:
-        start = float(request.args["start"]) if "start" in request.args else None
-        end = float(request.args["end"]) if "end" in request.args else None
-        window = float(request.args.get("window", "900"))
-        points = int(request.args.get("points", "600"))
-        if (start is not None and not math.isfinite(start)) or (end is not None and not math.isfinite(end)):
-            raise ValueError
-        if not math.isfinite(window) or window <= 0 or start is not None and end is not None and start > end:
-            raise ValueError
-        if points < 1 or points > 2000:
-            raise ValueError
-        return jsonify(read_range(METRICS_FILE, start, end, window, points))
-    except (TypeError, ValueError):
-        return jsonify(error="Expected an ordered time range, a positive window, and 1–2000 points."), 400
 
 
 @app.post("/api/start")

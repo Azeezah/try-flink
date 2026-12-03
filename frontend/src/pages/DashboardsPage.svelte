@@ -146,6 +146,14 @@
     return subtasks.length === vertex.parallelism && values.every(value => Number.isFinite(value))
       ? values.reduce((sum, value) => sum + value, 0) : null;
   }
+  function sourceOutputRate(flink) {
+    const planNodes = flink?.plan?.nodes || [];
+    if (!planNodes.length) return null;
+    const sourceIds = new Set(planNodes.filter(node => !(node.inputs || []).length).map(node => node.id));
+    const sources = (flink?.vertices || []).filter(vertex => sourceIds.has(vertex.id));
+    const rates = sources.map(vertex => aggregate(vertex, 'records_out_per_second'));
+    return rates.length && rates.every(Number.isFinite) ? rates.reduce((sum, rate) => sum + rate, 0) : null;
+  }
   function sum(rows, field) {
     if (!rows.length || rows.some(row => !Number.isFinite(row[field]))) return null;
     return rows.reduce((total, row) => total + row[field], 0);
@@ -308,7 +316,7 @@
         <MetricCard label="Job state" value={data.flink?.job?.state} detail={data.flink?.job?.name} />
         <MetricCard label="TaskManagers" value={fmt(data.flink?.cluster?.taskmanagers)} detail="Connected workers" />
         <MetricCard label="Available slots" value={fmt(data.flink?.cluster?.['slots-available'])} detail={`${fmt(data.flink?.cluster?.['slots-total'])} total`} />
-        <MetricCard label="Source task output / s" value={fmt(aggregate(data.flink?.vertices?.[0] || {}, 'records_out_per_second'))} />
+        <MetricCard label="Source task output / s" value={fmt(sourceOutputRate(data.flink))} />
       </section>
       <div class="stack">
         <section class="card"><h3>Job topology</h3><JobTopology plan={data.flink?.plan} vertices={data.flink?.vertices || []} /></section>

@@ -7,6 +7,12 @@
     return new DOMParser().parseFromString(html, 'text/html').body.textContent
       .replace(/\s+/g, ' ').trim();
   }
+  let hasDuplicateSinkInputs = $derived.by(() => {
+    const sink = (plan.nodes || []).find(node => /Sink:\s*FakeDB/i.test(node.description || node.name || ''));
+    if (!sink) return false;
+    const inputIds = (sink.inputs || []).map(input => input.id);
+    return new Set(inputIds).size < inputIds.length;
+  });
   let graph = $derived.by(() => {
     const nodes = plan.nodes || [];
     if (!nodes.length) return { nodes: [], edges: [], width: 0, height: 0 };
@@ -91,6 +97,9 @@
       {/each}
     </svg>
   </div>
+  {#if hasDuplicateSinkInputs}
+    <p class="topology-note">FakeDB receives window results and late-drop events from this task through separate inputs.</p>
+  {/if}
 {:else}
   <p>Flink has not reported a job plan.</p>
 {/if}

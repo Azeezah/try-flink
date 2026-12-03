@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte';
-  import TrafficChart from '../lib/TrafficChart.svelte';
+  import LineChart from '../lib/LineChart.svelte';
   import { decodeTraffic } from '../lib/decodeTraffic.js';
 
   let status = $state({ message: 'Checking status…', running: false, paused: false, speed: 120 });
@@ -12,6 +12,11 @@
     const recent = samples.slice(-10);
     return recent.length ? Math.round(recent.reduce((total, sample) => total + sample.acked, 0) / recent.length) : null;
   });
+  let trafficSeries = $derived([
+    { label: 'Expected RPS', color: '#7464a2', points: samples.map(sample => ({ x: sample.time, y: sample.expected })) },
+    { label: 'Attempted RPS', color: '#a96565', points: samples.map(sample => ({ x: sample.time, y: sample.attempted })) },
+    { label: 'Acknowledged RPS', color: '#47719b', points: samples.map(sample => ({ x: sample.time, y: sample.acked })) },
+  ]);
 
   async function refresh() {
     try {
@@ -77,7 +82,9 @@
 
   <section class="traffic" aria-label="Kafka traffic">
     <div class="traffic-heading"><strong>{currentRate == null ? 'Waiting for samples' : `${currentRate} RPS`}</strong><span>Kafka delivery rate · last 15 minutes</span></div>
-    <TrafficChart {samples} />
+    <div class="traffic-chart">
+      <LineChart label="Kafka traffic rate chart" series={trafficSeries} height={260} showTimeAxis={false} showLegend={false} yFormat={value => Number(value.toFixed(1)).toLocaleString()} />
+    </div>
     <div class="legend"><span class="expected">Expected RPS</span><span class="attempted">Attempted RPS</span><span class="acked">Acknowledged RPS</span></div>
   </section>
   {#if error}<div class="toast show" role="alert">{error}</div>{/if}
@@ -107,6 +114,8 @@
   .traffic { width:min(860px,100%); margin-top:48px; }
   .traffic-heading { display:flex; align-items:baseline; gap:12px; color:#7d8588; }
   .traffic-heading strong { color:#252a2d; font-size:24px; font-weight:600; }.traffic-heading span { font-size:14px; }
+  .traffic-chart { width:100%; margin-top:12px; border:1px solid #d9dfe0; border-radius:12px; background:#fcfdfd; }
+  :global(.traffic-chart .line-chart) { min-height:0; margin-top:0; }
   .legend { display:flex; gap:18px; margin-top:9px; color:#7d8588; font-size:13px; }
   .legend span::before { content:""; display:inline-block; width:18px; height:3px; margin:0 6px 3px 0; border-radius:2px; background:currentColor; }
   .expected { color:#7464a2; }.acked { color:#47719b; }.attempted { color:#a96565; }

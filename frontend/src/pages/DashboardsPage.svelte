@@ -265,15 +265,6 @@
     </nav>
   </header>
 
-  <div class="statusbar">
-    <span><strong>{data?.sampled_at ? 'Dashboard updated' : 'Waiting for a dashboard'}</strong><span class="last-updated">{data?.sampled_at ? new Date(data.sampled_at * 1000).toLocaleTimeString() : ''}</span></span>
-    <div class="status-indicators" aria-label="Service status">
-      {#if data?.flink}<span class="dot-label"><i class="dot" class:up={data.flink.available === true} class:down={data.flink.available === false}></i> Flink</span>{/if}
-      {#if data?.broker}<span class="dot-label"><i class="dot" class:up={data.broker.available === true} class:down={data.broker.available === false}></i> Kafka metrics</span>{/if}
-      {#if data?.fake_db}<span class="dot-label"><i class="dot" class:up={data.fake_db.available === true} class:down={data.fake_db.available === false}></i> FakeDB</span>{/if}
-    </div>
-  </div>
-
   <div class="tabs" role="tablist" aria-label="Observability dashboards">
     {#each tabs as tab}<button class="tab" role="tab" aria-selected={section === tab.id} onclick={() => changedSection(tab.id)}>{tab.label}</button>{/each}
   </div>

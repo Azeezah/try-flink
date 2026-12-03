@@ -68,13 +68,6 @@ a { color: var(--blue); }
 .dashboard-page p { margin:8px 0 0; color:var(--muted); }
 .dashboard-page .header-links { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 .dashboard-page .header-links a,.dashboard-page .quiet-button { display:inline-flex; align-items:center; min-height:34px; padding:0 12px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); text-decoration:none; font:inherit; }
-.dashboard-page .statusbar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:16px; padding:12px 14px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--muted); }
-.dashboard-page .statusbar strong { color:var(--ink); font-weight:650; }
-.dashboard-page .last-updated { margin-left:8px; font-variant-numeric:tabular-nums; }
-.dashboard-page .status-indicators { display:flex; flex-wrap:wrap; gap:12px; }
-.dashboard-page .dot-label { display:inline-flex; align-items:center; gap:6px; }
-.dashboard-page .dot { width:8px; height:8px; border-radius:50%; background:#acb6ba; }
-.dashboard-page .dot.up { background:#45a16b; }.dashboard-page .dot.down { background:#cf6969; }.dashboard-page .dot.wait { background:#d2a648; }
 .dashboard-page .tabs { display:flex; gap:5px; overflow-x:auto; margin:0 0 18px; padding:5px; border:1px solid var(--line); border-radius:11px; background:#eaf0f2; scrollbar-width:thin; }
 .dashboard-page .tab { flex:0 0 auto; padding:9px 13px; border:0; border-radius:8px; background:transparent; color:#536168; font:inherit; cursor:pointer; }
 .dashboard-page .tab[aria-selected="true"] { background:#fff; color:var(--ink); box-shadow:0 1px 4px #1c303a16; font-weight:650; }

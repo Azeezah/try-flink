@@ -102,6 +102,8 @@ a { color: var(--blue); }
 .dashboard-page .kpi-foot { display:block; margin-top:4px; color:var(--muted); font-size:11px; }
 .dashboard-page .line-chart { position:relative; width:100%; min-height:180px; margin-top:8px; touch-action:pan-y; }
 .dashboard-page .line-chart canvas { display:block; width:100%; height:100%; }
+.dashboard-page .chart-legend { display:flex; flex-wrap:wrap; gap:12px; color:var(--muted); font-size:11px; }
+.dashboard-page .chart-legend span::before { display:inline-block; width:15px; height:3px; margin:0 5px 3px 0; border-radius:2px; background:var(--series-color); content:""; }
 .dashboard-page .chart-tooltip { position:absolute; top:6px; z-index:1; display:grid; gap:2px; padding:7px 9px; transform:translateX(-50%); border:1px solid var(--line); border-radius:6px; background:#fff; box-shadow:0 2px 8px #0001; font-size:11px; pointer-events:none; }
 .dashboard-page .chart-note { margin-top:8px; color:var(--muted); font-size:11px; }
 .dashboard-page .table-wrap { overflow-x:auto; }

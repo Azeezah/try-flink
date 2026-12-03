@@ -7,6 +7,7 @@
     yFormat = null,
     markers = [],
     showTimeAxis = true,
+    showLegend = true,
   } = $props();
 
   let canvas = $state(null);
@@ -28,7 +29,11 @@
   function formatY(value) {
     return yFormat
       ? yFormat(value)
-      : value.toLocaleString(undefined, { maximumFractionDigits: 1 });
+      : value.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  }
+
+  function seriesColor(item, index) {
+    return item.color || ['#527ba2', '#b26767', '#6d9b78', '#9b83bd'][index % 4];
   }
 
   function xFor(value, width) {
@@ -93,7 +98,7 @@
       if (!valid.length) return;
       context.beginPath();
       context.lineWidth = 2;
-      context.strokeStyle = item.color || ['#47719b', '#a96565', '#7464a2'][index % 3];
+      context.strokeStyle = seriesColor(item, index);
       context.fillStyle = context.strokeStyle;
 
       if (valid.length === 1) {
@@ -183,8 +188,15 @@
   }
 </script>
 
-<div class="line-chart" style={`height:${height}px`} role="group" aria-label={label} onpointermove={move} onpointerleave={() => hover = null}>
-  <canvas bind:this={canvas} aria-label={label}></canvas>
+<div class="line-chart" role="group" aria-label={label}>
+  <canvas bind:this={canvas} style={`height:${height}px`} aria-label={label} onpointermove={move} onpointerleave={() => hover = null}></canvas>
+  {#if showLegend}
+    <div class="chart-legend">
+      {#each series as item, index}
+        <span style={`--series-color:${seriesColor(item, index)}`}>{item.label}</span>
+      {/each}
+    </div>
+  {/if}
   {#if hover}
     <div class="chart-tooltip" style={`left:${Math.min(90, Math.max(10, hover.ratio * 100))}%`}>
       <strong>{new Date(hover.time * 1000).toLocaleTimeString()}</strong>

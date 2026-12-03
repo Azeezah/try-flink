@@ -50,6 +50,7 @@
             yMax={scale}
             yFormat={formatBytes}
             showTimeAxis={false}
+            showLegend={false}
             markers={row.id === latestRows[0]?.id && blockedAt != null ? [{ x: blockedAt, label: 'FakeDB blocked' }] : []}
           />
           <div class="buffer-time"><span>30 s ago</span><span>Now</span></div>

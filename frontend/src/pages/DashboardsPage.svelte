@@ -258,7 +258,6 @@
 <svelte:head><title>Try Flink dashboards</title></svelte:head>
 <main class="shell dashboard-page">
   <header>
-    <div><div class="eyebrow">Try Flink · Read-only</div><h1>Observability dashboards</h1><p>See how events move from the simulator through Kafka and Flink to FakeDB.</p></div>
     <nav class="header-links" aria-label="Monitoring tools">
       <a href="http://localhost:8081" target="_blank" rel="noreferrer">Flink UI</a>
       <a href="http://localhost:8080/overview" target="_blank" rel="noreferrer">Redpanda Console</a>
@@ -283,7 +282,6 @@
   {:else if !data}<p>Loading dashboard…</p>
   {:else}
     {#if section === 'application'}
-      <div class="view-heading"><div><h2>Application</h2><p>Follow click volume by video and minute, from generation to the result received by FakeDB.</p></div></div>
       <section class="grid kpis">
         <MetricCard label="Generated clicks / s" value={fmtRate(data.traffic?.at(-1)?.attempted)} detail="Latest simulator sample" />
         <MetricCard label="Delivered clicks" value={data.comparison?.minute == null ? '—' : fmt(totalField(data.comparison?.rows || [], 'sent'))} detail="Selected event-time minute" />
@@ -302,7 +300,6 @@
       <section class="card"><h3>Clicks in fired windows</h3><strong class="kpi-value">{fmt(data.fired_clicks)}</strong><p>Across all minutes in the current window task attempts.</p></section>
       <DataTable title="Aggregate writes" columns={sinkStatsColumns} rows={data.fake_db?.available ? [{ writes_per_second_60s: data.fake_db.writes_per_second_60s, write_p50_ms: data.fake_db.write_latency_percentiles_ms?.p50, write_p95_ms: data.fake_db.write_latency_percentiles_ms?.p95, write_p99_ms: data.fake_db.write_latency_percentiles_ms?.p99 }] : []} empty="FakeDB is unavailable." />
     {:else if section === 'kafka'}
-      <div class="view-heading"><div><h2>Kafka</h2><p>Follow production and the consumer group’s committed position in each youtube-clicks partition.</p></div><span class="sample-note">Redpanda · flink-analysis-group</span></div>
       <section class="grid kpis">
         <MetricCard label="Broker ingress" value={fmtBytes(data.broker?.broker_ingress_bytes_per_second)} detail="Produce bytes / s at Redpanda" />
         <MetricCard label="Topic records produced" value={fmtRate(data.broker?.records_produced_per_second)} detail="Change in topic end offsets per second" />
@@ -315,7 +312,6 @@
         <section class="card"><h3>Produced records by partition</h3><LineChart label="Partition production chart" series={partitionRateSeries()} /><p class="chart-note">Records / s are derived from successive broker end offsets while this dashboard is open.</p></section>
       </div>
     {:else if section === 'flink'}
-      <div class="view-heading"><div><h2>Flink execution</h2><p>See the job topology, parallelism, record rates, subtask utilization, and JVM memory metrics when exposed.</p></div><span class="sample-note">Flink Monitoring REST API</span></div>
       <section class="grid kpis">
         <MetricCard label="Job state" value={data.flink?.job?.state} detail={data.flink?.job?.name} />
         <MetricCard label="TaskManagers" value={fmt(data.flink?.cluster?.taskmanagers)} detail="Connected workers" />
@@ -332,7 +328,6 @@
       </div>
       <div class="grid two"><DataTable title="Operator record rates" rows={data.flink?.vertices || []} /><DataTable title="Worker JVM resources" rows={data.flink?.workers || []} /></div>
     {:else if section === 'windowing'}
-      <div class="view-heading"><div><h2>Windowing</h2><p>See when event-time windows fire and how the current watermark affects late clicks.</p></div><span class="sample-note">1-minute tumbling windows · 10-second watermark delay</span></div>
       <section class="grid kpis">
         <MetricCard label="Sink watermark" value={data.fake_db?.watermark_ms == null ? '—' : new Date(data.fake_db.watermark_ms).toISOString()} detail="Event time through which the sink has finished" />
         <MetricCard label="Active video windows" value={fmt(Math.max(...taskRows().map(task => task.active_windows).filter(Number.isFinite)))} />
@@ -354,7 +349,6 @@
       {@const periodic = Number(interval) > 0 && Number(interval) < 2**63}
       {@const enabled = periodic || Number(counts.total || 0) > 0}
       {@const unknown = !data.flink?.checkpoints && !data.flink?.checkpoint_config && !data.flink?.checkpoint_disabled}
-      <div class="view-heading"><div><h2>Fault tolerance</h2><p>Inspect checkpoint configuration, recent checkpoint outcomes, job restarts, and failures.</p></div><span class="sample-note">No failure injection is performed by this page</span></div>
       <section class="grid kpis">
         <MetricCard label="Checkpointing" value={!data.flink?.job?.id ? (data.flink?.available ? 'No job' : 'Unavailable') : enabled ? 'Enabled' : unknown ? 'Unknown' : 'Disabled'} detail={periodic ? `Interval: ${fmtDuration(interval)}` : 'No interval configured'} />
         <MetricCard label="Completed checkpoints" value={fmt(counts.completed)} detail={`Failed: ${fmt(counts.failed)}`} />
@@ -370,7 +364,6 @@
         <div class="notice" style="margin-top:14px"><strong>Checkpointing is disabled for the current job.</strong> There is no checkpoint history or restored checkpoint to graph yet. This view will populate after checkpoint settings and the worker-failure experiment are enabled.</div>
       {/if}
     {:else}
-      <div class="view-heading"><div><h2>Correctness</h2><p>Compare independently counted Kafka deliveries with the aggregate rows that reached FakeDB for the same run, video and minute.</p></div></div>
       <MinuteSelector bounds={data.comparison?.minute_bounds} value={selectedMinute} onchange={value => selectedMinute = value} />
       <section class="grid kpis">
         <MetricCard label="Matched groups" value={fmt(rowsByStatus('Matched').length)} detail={selectedTime()} />

@@ -67,7 +67,6 @@
 
 <svelte:head><title>Fault injection · Try Flink</title></svelte:head>
 <main class="fault-page">
-  <h1>Fault injection</h1>
   <section>
     <div class="row">
       <h2><label for="delay">FakeDB write delay</label></h2>
@@ -92,7 +91,6 @@
 
 <style>
   .fault-page { width:min(720px,100%); margin:0 auto; padding:36px 20px; color:#20272b; font:15px/1.5 system-ui,sans-serif; }
-  h1 { font-size:30px; letter-spacing:-.025em; margin:26px 0 18px; }
   h2 { font-size:19px; margin:0; }
   p { color:#606e75; margin:6px 0 16px; }
   section { margin:12px 0; padding:22px; border:1px solid #dce3e5; border-radius:11px; background:#fff; }

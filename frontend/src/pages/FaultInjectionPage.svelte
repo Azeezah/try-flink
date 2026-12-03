@@ -77,7 +77,7 @@
 
   <section>
     <h2>Flink worker failure</h2>
-    <button type="button" class="danger" disabled={running === null || taskManagerBusy} onclick={toggleTaskManager}>
+    <button type="button" class="taskmanager-toggle" class:danger={running === true} class:start={running === false} disabled={running === null || taskManagerBusy} onclick={toggleTaskManager}>
       {running === null ? 'Checking TaskManager…' : running ? 'Stop TaskManager' : 'Start TaskManager'}
     </button>
     {#if killStatus}<p class="kill-status" role="alert">{killStatus}</p>{/if}
@@ -94,7 +94,9 @@
   input[type="range"] { width:100%; margin:0; accent-color:#476f99; cursor:pointer; }
   .limits { color:#606e75; font-size:13px; }
   button { padding:8px 14px; border:1px solid #dce3e5; border-radius:8px; background:#fff; color:#20272b; font:inherit; cursor:pointer; }
+  .taskmanager-toggle { margin-top:12px; }
   .danger { border-color:#dbb5b5; background:#fbeaea; color:#8b3737; font-weight:600; }
+  .start { border-color:#b9d7c3; background:#eaf6ee; color:#28633d; font-weight:600; }
   button:disabled,input:disabled { opacity:.5; cursor:default; }
   [role="alert"] { margin:12px 0 0; color:#8b3737; }
   .retry { margin-top:8px; }

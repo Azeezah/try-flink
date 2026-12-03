@@ -7,7 +7,8 @@
   import MinuteSelector from '../lib/MinuteSelector.svelte';
 
   let section = $state('application');
-  let data = $state(null);
+  let data = $state({});
+  let hasLoadedData = $state(false);
   let error = $state('');
   let kafkaHistory = $state([]);
   let flinkHistory = $state([]);
@@ -86,6 +87,7 @@
       if (!response.ok) throw Error(result.error || 'Dashboard request failed');
       if (requestedSection !== section || requestedMinute !== selectedMinute) return;
       data = result;
+      hasLoadedData = true;
       if (requestedSection === 'kafka' && result.broker?.available) {
         kafkaHistory = [...kafkaHistory, { time: result.sampled_at, ...result.broker }].filter(sample => sample.time >= result.sampled_at - 30).slice(-300);
       }
@@ -165,7 +167,8 @@
   }
   function changedSection(id) {
     section = id;
-    data = null;
+    data = {};
+    hasLoadedData = false;
     error = '';
   }
   function selectedTime() {
@@ -269,10 +272,8 @@
     {#each tabs as tab}<button class="tab" role="tab" aria-selected={section === tab.id} onclick={() => changedSection(tab.id)}>{tab.label}</button>{/each}
   </div>
 
-  {#if error}<section class="card" role="alert">Dashboard data unavailable · {error}</section>
-  {:else if !data}<p>Loading dashboard…</p>
-  {:else}
-    {#if section === 'application'}
+  {#if error}<section class="card" role="alert">Dashboard data unavailable · {error}</section>{/if}
+  {#if section === 'application'}
       <section class="grid kpis">
         <MetricCard label="Generated clicks / s" value={fmtRate(data.traffic?.at(-1)?.attempted)} detail="Latest simulator sample" />
         <MetricCard label="Delivered clicks" value={data.comparison?.minute == null ? '—' : fmt(totalField(data.comparison?.rows || [], 'sent'))} detail="Selected event-time minute" />
@@ -289,7 +290,7 @@
         <DataTable title="Clicks per video for the selected minute" rows={data.comparison?.rows || []} columns={videoColumns} />
       </div>
       <section class="card"><h3>Clicks in fired windows</h3><strong class="kpi-value">{fmt(data.fired_clicks)}</strong><p>Across all minutes in the current window task attempts.</p></section>
-      <DataTable title="Aggregate writes" columns={sinkStatsColumns} rows={data.fake_db?.available ? [{ writes_per_second_60s: data.fake_db.writes_per_second_60s, write_p50_ms: data.fake_db.write_latency_percentiles_ms?.p50, write_p95_ms: data.fake_db.write_latency_percentiles_ms?.p95, write_p99_ms: data.fake_db.write_latency_percentiles_ms?.p99 }] : []} empty="FakeDB is unavailable." />
+      <DataTable title="Aggregate writes" columns={sinkStatsColumns} rows={data.fake_db?.available ? [{ writes_per_second_60s: data.fake_db.writes_per_second_60s, write_p50_ms: data.fake_db.write_latency_percentiles_ms?.p50, write_p95_ms: data.fake_db.write_latency_percentiles_ms?.p95, write_p99_ms: data.fake_db.write_latency_percentiles_ms?.p99 }] : []} empty={hasLoadedData ? 'FakeDB is unavailable.' : ' '} />
     {:else if section === 'kafka'}
       <section class="grid kpis">
         <MetricCard label="Broker ingress" value={fmtBytes(data.broker?.broker_ingress_bytes_per_second)} detail="Produce bytes / s at Redpanda" />
@@ -299,7 +300,7 @@
       </section>
       <div class="grid two">
         <section class="card"><h3>Broker throughput</h3><LineChart label="Broker ingress chart" series={brokerIngressSeries()} /></section>
-        <DataTable title="Partition offsets and backlog" columns={kafkaPartitionColumns} rows={data.broker?.partitions || []} empty={data.broker?.available ? 'Waiting for partition offsets.' : 'Redpanda is unavailable.'} note="A dash means the group has no reported commit. Commits can trail the reader." />
+        <DataTable title="Partition offsets and backlog" columns={kafkaPartitionColumns} rows={data.broker?.partitions || []} empty={!hasLoadedData ? ' ' : data.broker?.available ? 'Waiting for partition offsets.' : 'Redpanda is unavailable.'} note="A dash means the group has no reported commit. Commits can trail the reader." />
         <section class="card"><h3>Produced records by partition</h3><LineChart label="Partition production chart" series={partitionRateSeries()} /><p class="chart-note">Records / s are derived from successive broker end offsets while this dashboard is open.</p></section>
       </div>
     {:else if section === 'flink'}
@@ -341,7 +342,7 @@
       {@const enabled = periodic || Number(counts.total || 0) > 0}
       {@const unknown = !data.flink?.checkpoints && !data.flink?.checkpoint_config && !data.flink?.checkpoint_disabled}
       <section class="grid kpis">
-        <MetricCard label="Checkpointing" value={!data.flink?.job?.id ? (data.flink?.available ? 'No job' : 'Unavailable') : enabled ? 'Enabled' : unknown ? 'Unknown' : 'Disabled'} detail={periodic ? `Interval: ${fmtDuration(interval)}` : 'No interval configured'} />
+        <MetricCard label="Checkpointing" value={!hasLoadedData ? '—' : !data.flink?.job?.id ? (data.flink?.available ? 'No job' : 'Unavailable') : enabled ? 'Enabled' : unknown ? 'Unknown' : 'Disabled'} detail={periodic ? `Interval: ${fmtDuration(interval)}` : 'No interval configured'} />
         <MetricCard label="Completed checkpoints" value={fmt(counts.completed)} detail={`Failed: ${fmt(counts.failed)}`} />
         <MetricCard label="Last checkpoint duration" value={fmtDuration(completed.end_to_end_duration)} detail={`Size: ${completed.checkpointed_size == null ? '—' : `${fmt(completed.checkpointed_size / 1048576, 2)} MB`}`} />
         <MetricCard label="Job restarts" value={fmt(data.flink?.job?.restarts)} detail={data.flink?.job?.state} />
@@ -364,7 +365,6 @@
       </section>
       <DataTable title="Expected and received counts" rows={data.comparison?.rows || []} columns={correctnessColumns} />
       <p>Expected clicks are acknowledged inputs minus observed late drops. Convergence measures the time from generation of the last input to receipt of a matching result or late-drop report. An event-ID checksum flags differing group membership even when click counts agree.</p>
-    {/if}
   {/if}
   <footer>Read-only sampler · Requests only the selected dashboard while this browser tab is visible · Up to 10 samples per second · High-resolution browser chart history is bounded to 30 seconds.</footer>
 </main>

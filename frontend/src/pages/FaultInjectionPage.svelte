@@ -2,7 +2,7 @@
   let delay = $state(0);
   let max = $state(1001);
   let running = $state(null);
-  let delayStatus = $state('Reading current delay…');
+  let delayStatus = $state('');
   let killStatus = $state('');
   let delayBusy = $state(true);
   let taskManagerBusy = $state(false);
@@ -18,14 +18,13 @@
   async function loadDelay(save = false) {
     delayBusy = true;
     retryVisible = false;
-    delayStatus = save ? 'Applying delay…' : 'Reading current delay…';
+    delayStatus = '';
     try {
       const result = save
         ? await api(`/api/faults/db-delay?ms=${delay === max ? 'infinite' : delay}`, { method: 'PUT' })
         : await api('/api/faults/db-delay');
       max = result.max_delay_ms + 1;
       delay = result.write_delay_ms ?? max;
-      delayStatus = save ? 'Delay applied.' : '';
     } catch (problem) {
       delayStatus = problem.message || 'Could not read or update the delay.';
       retryVisible = true;
@@ -38,7 +37,6 @@
     try {
       const result = await api('/api/faults/taskmanager');
       running = result.running;
-      killStatus = running ? 'TaskManager is running.' : 'TaskManager is stopped.';
     } catch (problem) {
       running = null;
       killStatus = problem.message || 'TaskManager status unavailable.';
@@ -47,13 +45,12 @@
 
   async function toggleTaskManager() {
     taskManagerBusy = true;
-    killStatus = running ? 'Stopping TaskManager…' : 'Starting TaskManager…';
+    killStatus = '';
     try {
       const result = await api('/api/faults/taskmanager', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
       });
       running = result.running;
-      killStatus = running ? 'TaskManager started.' : 'TaskManager stopped.';
     } catch (problem) {
       killStatus = problem.message || 'TaskManager request failed.';
     } finally {
@@ -70,22 +67,20 @@
   <section>
     <div class="row">
       <h2><label for="delay">FakeDB write delay</label></h2>
-      <output for="delay">{delay === max ? '∞ (indefinite)' : `${Number(delay).toLocaleString()} ms`}</output>
+      <output for="delay">{delay === max ? '∞' : `${Number(delay).toLocaleString()} ms`}</output>
     </div>
-    <p id="delay-help">Move all the way right to hold writes indefinitely. Move left to resume, or set 0 ms for full speed.</p>
-    <input type="range" id="delay" min="0" max={max} step="1" value={delay} aria-describedby="delay-help" aria-valuetext={delay === max ? 'Infinite delay' : `${delay} milliseconds`} disabled={delayBusy} oninput={event => delay = Number(event.currentTarget.value)} onchange={() => loadDelay(true)}>
+    <input type="range" id="delay" min="0" max={max} step="1" value={delay} aria-valuetext={delay === max ? 'Infinite delay' : `${delay} milliseconds`} disabled={delayBusy} oninput={event => delay = Number(event.currentTarget.value)} onchange={() => loadDelay(true)}>
     <div class="row limits"><span>0 ms</span><span>∞</span></div>
-    <p class="delay-status" role="status">{delayStatus}</p>
+    {#if delayStatus}<p class="delay-status" role="alert">{delayStatus}</p>{/if}
     {#if retryVisible}<button type="button" class="retry" onclick={() => loadDelay()}>Read current delay</button>{/if}
   </section>
 
   <section>
     <h2>Flink worker failure</h2>
-    <p>Stop or restart the TaskManager container. If it’s the only worker, the job loses all its task slots while it’s stopped.</p>
     <button type="button" class="danger" disabled={running === null || taskManagerBusy} onclick={toggleTaskManager}>
       {running === null ? 'Checking TaskManager…' : running ? 'Stop TaskManager' : 'Start TaskManager'}
     </button>
-    <p class="kill-status" role="status">{killStatus}</p>
+    {#if killStatus}<p class="kill-status" role="alert">{killStatus}</p>{/if}
   </section>
 </main>
 
@@ -101,7 +96,6 @@
   button { padding:8px 14px; border:1px solid #dce3e5; border-radius:8px; background:#fff; color:#20272b; font:inherit; cursor:pointer; }
   .danger { border-color:#dbb5b5; background:#fbeaea; color:#8b3737; font-weight:600; }
   button:disabled,input:disabled { opacity:.5; cursor:default; }
-  .delay-status:empty,.kill-status:empty { display:none; }
-  [role="status"] { margin:12px 0 0; }
+  [role="alert"] { margin:12px 0 0; color:#8b3737; }
   .retry { margin-top:8px; }
 </style>

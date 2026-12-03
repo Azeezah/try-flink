@@ -93,6 +93,7 @@ a { color: var(--blue); }
 .dashboard-page .minute-picker { display:grid; grid-template-columns:auto minmax(120px,1fr) auto auto; align-items:center; gap:12px; }
 .dashboard-page .minute-picker label { font-weight:600; white-space:nowrap; }
 .dashboard-page .minute-picker input[type="range"] { width:100%; accent-color:#2878bd; }
+.dashboard-page .minute-picker .quiet-button,.dashboard-page .minute-picker .minute-value { width:max-content; justify-self:start; }
 .dashboard-page .minute-picker .minute-value { padding:4px 0; border:0; background:transparent; color:var(--muted); font:inherit; font-variant-numeric:tabular-nums; white-space:nowrap; cursor:pointer; text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; }
 .dashboard-page .minute-picker .minute-editor { width:190px; padding:6px; border:1px solid var(--line); border-radius:7px; font:inherit; font-variant-numeric:tabular-nums; }
 .dashboard-page .minute-picker [hidden] { display:none; }
@@ -100,11 +101,7 @@ a { color: var(--blue); }
 .dashboard-page .kpi-value { display:block; margin-top:5px; font-size:25px; font-weight:700; letter-spacing:-.025em; overflow-wrap:anywhere; }
 .dashboard-page .kpi-foot { display:block; margin-top:4px; color:var(--muted); font-size:11px; }
 .dashboard-page .line-chart { position:relative; width:100%; min-height:180px; margin-top:8px; touch-action:pan-y; }
-.dashboard-page .line-chart svg { width:100%; height:100%; overflow:visible; }
-.dashboard-page .grid-lines line { stroke:#e6ebed; }
-.dashboard-page .grid-lines text,.dashboard-page .time-axis-label { fill:var(--muted); font:11px system-ui; }
-.dashboard-page .crosshair { stroke:#7d8b91; stroke-dasharray:4; }
-.dashboard-page .event-marker { stroke:var(--muted); stroke-dasharray:4 4; stroke-width:1.5; }
+.dashboard-page .line-chart canvas { display:block; width:100%; height:100%; }
 .dashboard-page .chart-tooltip { position:absolute; top:6px; z-index:1; display:grid; gap:2px; padding:7px 9px; transform:translateX(-50%); border:1px solid var(--line); border-radius:6px; background:#fff; box-shadow:0 2px 8px #0001; font-size:11px; pointer-events:none; }
 .dashboard-page .chart-note { margin-top:8px; color:var(--muted); font-size:11px; }
 .dashboard-page .table-wrap { overflow-x:auto; }

@@ -1,68 +1,196 @@
 <script>
-  let { series = [], label = 'Line chart', height = 230, yMax = null, yFormat = null, markers = [], showTimeAxis = true } = $props();
+  let {
+    series = [],
+    label = 'Line chart',
+    height = 230,
+    yMax = null,
+    yFormat = null,
+    markers = [],
+    showTimeAxis = true,
+  } = $props();
+
+  let canvas = $state(null);
+  let chartWidth = $state(0);
   let hover = $state(null);
-  let allPoints = $derived(series.flatMap(item => item.points.filter(point => Number.isFinite(point.x) && Number.isFinite(point.y))));
-  let xMin = $derived(allPoints.length ? Math.min(...allPoints.map(point => point.x)) : 0);
-  let xMax = $derived(allPoints.length ? Math.max(...allPoints.map(point => point.x)) : 1);
-  let values = $derived(allPoints.map(point => point.y));
-  let max = $derived(Number.isFinite(yMax) && yMax > 0 ? yMax : Math.max(1, ...values));
-  let plotHeight = $derived(height - 38);
-  function formatY(value) { return yFormat ? yFormat(value) : value.toLocaleString(undefined, { maximumFractionDigits: 1 }); }
-  function xRatio(x) { return (x - xMin) / (xMax - xMin || 1); }
-  function coords(point) { return `${52 + xRatio(point.x) * 542},${12 + plotHeight * (1 - point.y / max)}`; }
-  function segments(points) {
-    const result = [];
-    let segment = [];
-    for (const point of points) {
-      if (Number.isFinite(point.x) && Number.isFinite(point.y)) segment.push(point);
-      else if (segment.length) { result.push(segment); segment = []; }
-    }
-    if (segment.length) result.push(segment);
-    return result;
+  const left = 44;
+  const right = 12;
+  const top = 12;
+
+  let points = $derived(series.flatMap(item => item.points.filter(point =>
+    Number.isFinite(point.x) && Number.isFinite(point.y))));
+  let xMin = $derived(points.length ? Math.min(...points.map(point => point.x)) : 0);
+  let xMax = $derived(points.length ? Math.max(...points.map(point => point.x)) : 1);
+  let minimum = $derived(Math.min(0, ...points.map(point => point.y)));
+  let maximum = $derived(Number.isFinite(yMax) && yMax > minimum
+    ? yMax
+    : Math.max(1, ...points.map(point => point.y)));
+
+  function formatY(value) {
+    return yFormat
+      ? yFormat(value)
+      : value.toLocaleString(undefined, { maximumFractionDigits: 1 });
   }
+
+  function xFor(value, width) {
+    const plotWidth = Math.max(1, width - left - right);
+    if (xMax <= xMin) return left + plotWidth / 2;
+    return left + (value - xMin) / (xMax - xMin || 1) * plotWidth;
+  }
+
+  function yFor(value, heightValue) {
+    const bottom = showTimeAxis ? 27 : 12;
+    const plotHeight = Math.max(1, heightValue - top - bottom);
+    const span = Math.max(1, maximum - minimum);
+    return top + plotHeight * (1 - (value - minimum) / span);
+  }
+
+  $effect(() => {
+    if (!canvas) return;
+    const observer = new ResizeObserver(entries => {
+      chartWidth = entries[0]?.contentRect.width || canvas.clientWidth;
+    });
+    observer.observe(canvas.parentElement);
+    chartWidth = canvas.parentElement?.getBoundingClientRect().width || canvas.clientWidth;
+    return () => observer.disconnect();
+  });
+
+  $effect(() => {
+    const node = canvas;
+    const width = chartWidth;
+    const activeHover = hover;
+    if (!node || width <= 0) return;
+
+    const ratio = window.devicePixelRatio || 1;
+    node.width = Math.round(width * ratio);
+    node.height = Math.round(height * ratio);
+    const context = node.getContext('2d');
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.clearRect(0, 0, width, height);
+
+    const bottom = showTimeAxis ? 27 : 12;
+    const plotHeight = Math.max(1, height - top - bottom);
+    const plotWidth = Math.max(1, width - left - right);
+    const span = Math.max(1, maximum - minimum);
+
+    context.strokeStyle = '#e8edef';
+    context.fillStyle = '#77858a';
+    context.font = '10px system-ui, sans-serif';
+    context.textAlign = 'right';
+    context.textBaseline = 'alphabetic';
+    for (let index = 0; index <= 3; index += 1) {
+      const fraction = index / 3;
+      const y = top + plotHeight * fraction;
+      const value = maximum - span * fraction;
+      context.beginPath();
+      context.moveTo(left, y);
+      context.lineTo(width - right, y);
+      context.stroke();
+      context.fillText(formatY(value), left - 6, y + 3);
+    }
+
+    series.forEach((item, index) => {
+      const valid = item.points.filter(point => Number.isFinite(point.x) && Number.isFinite(point.y));
+      if (!valid.length) return;
+      context.beginPath();
+      context.lineWidth = 2;
+      context.strokeStyle = item.color || ['#47719b', '#a96565', '#7464a2'][index % 3];
+      context.fillStyle = context.strokeStyle;
+
+      if (valid.length === 1) {
+        const point = valid[0];
+        context.fillRect(xFor(point.x, width) - 2, yFor(point.y, height) - 2, 4, 4);
+        return;
+      }
+
+      let drawing = false;
+      for (const point of item.points) {
+        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+          drawing = false;
+          continue;
+        }
+        const x = xFor(point.x, width);
+        const y = yFor(point.y, height);
+        if (drawing) context.lineTo(x, y);
+        else context.moveTo(x, y);
+        drawing = true;
+      }
+      context.stroke();
+    });
+
+    for (const marker of markers) {
+      if (!Number.isFinite(marker.x) || marker.x < xMin || marker.x > xMax) continue;
+      const x = xFor(marker.x, width);
+      context.save();
+      context.strokeStyle = '#77858a';
+      context.fillStyle = '#657177';
+      context.lineWidth = 1;
+      context.setLineDash([4, 4]);
+      context.beginPath();
+      context.moveTo(x, top);
+      context.lineTo(x, height - bottom);
+      context.stroke();
+      context.setLineDash([]);
+      if (marker.label) {
+        context.textAlign = x > width / 2 ? 'right' : 'left';
+        context.textBaseline = 'top';
+        context.fillText(marker.label, x + (x > width / 2 ? -4 : 4), top + 2);
+      }
+      context.restore();
+    }
+
+    if (showTimeAxis) {
+      context.fillStyle = '#77858a';
+      context.textBaseline = 'alphabetic';
+      context.textAlign = 'left';
+      context.fillText('older', left, height - 5);
+      context.textAlign = 'right';
+      context.fillText('now', width - right, height - 5);
+    }
+
+    if (activeHover) {
+      const x = xFor(activeHover.time, width);
+      context.save();
+      context.strokeStyle = '#7d8b91';
+      context.lineWidth = 1;
+      context.setLineDash([4, 4]);
+      context.beginPath();
+      context.moveTo(x, top);
+      context.lineTo(x, height - bottom);
+      context.stroke();
+      context.setLineDash([]);
+      for (const item of activeHover.lines) {
+        context.beginPath();
+        context.arc(xFor(item.x, width), yFor(item.value, height), 4, 0, Math.PI * 2);
+        context.fillStyle = item.color || '#47719b';
+        context.fill();
+      }
+      context.restore();
+    }
+  });
+
   function move(event) {
-    if (!allPoints.length) return;
+    if (!points.length || chartWidth <= left + right) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    const chartX = (event.clientX - rect.left) / rect.width * 600;
-    const ratio = Math.max(0, Math.min(1, (chartX - 52) / 542));
+    const chartX = event.clientX - rect.left;
+    const ratio = Math.max(0, Math.min(1, (chartX - left) / (chartWidth - left - right)));
     const time = xMin + ratio * (xMax - xMin);
     const lines = series.map(item => {
-      const points = item.points.filter(point => Number.isFinite(point.x) && Number.isFinite(point.y));
-      const point = points.reduce((closest, candidate) => !closest || Math.abs(candidate.x - time) < Math.abs(closest.x - time) ? candidate : closest, null);
-      return point ? { label: item.label, color: item.color, value: point.y, x: point.x } : null;
+      const nearest = item.points.filter(point => Number.isFinite(point.x) && Number.isFinite(point.y))
+        .reduce((best, point) => !best || Math.abs(point.x - time) < Math.abs(best.x - time) ? point : best, null);
+      return nearest ? { label: item.label, color: item.color, value: nearest.y, x: nearest.x } : null;
     }).filter(Boolean);
     hover = { ratio, time, lines };
   }
-  function leave() { hover = null; }
 </script>
 
-<div class="line-chart" style={`height:${height}px`} role="group" aria-label={label} onpointermove={move} onpointerleave={leave}>
-  <svg viewBox={`0 0 600 ${height}`} preserveAspectRatio="none" aria-hidden="true">
-    <g class="grid-lines">
-      {#each [0, .333, .667, 1] as step}
-        <line x1="52" x2="594" y1={12 + step * plotHeight} y2={12 + step * plotHeight} />
-        <text x="44" y={16 + step * plotHeight} text-anchor="end">{formatY(max * (1 - step))}</text>
-      {/each}
-    </g>
-    {#each series as item}
-      {#each segments(item.points) as segment}<polyline fill="none" stroke={item.color} stroke-width="2" points={segment.map(coords).join(' ')} />{/each}
-    {/each}
-    {#each markers.filter(marker => marker.x >= xMin && marker.x <= xMax) as marker}
-      <line class="event-marker" x1={52 + xRatio(marker.x) * 542} x2={52 + xRatio(marker.x) * 542} y1="12" y2={height - 26} />
-    {/each}
-    {#if showTimeAxis}
-      <text class="time-axis-label" x="52" y={height - 4}>Start</text>
-      <text class="time-axis-label" x="594" y={height - 4} text-anchor="end">Now</text>
-    {/if}
-    {#if hover}
-      <line class="crosshair" x1={52 + hover.ratio * 542} x2={52 + hover.ratio * 542} y1="12" y2={height - 26} />
-      {#each hover.lines as item}<circle cx={52 + xRatio(item.x) * 542} cy={12 + plotHeight * (1 - item.value / max)} r="4" fill={item.color} />{/each}
-    {/if}
-  </svg>
+<div class="line-chart" style={`height:${height}px`} role="group" aria-label={label} onpointermove={move} onpointerleave={() => hover = null}>
+  <canvas bind:this={canvas} aria-label={label}></canvas>
   {#if hover}
     <div class="chart-tooltip" style={`left:${Math.min(90, Math.max(10, hover.ratio * 100))}%`}>
       <strong>{new Date(hover.time * 1000).toLocaleTimeString()}</strong>
-      {#each hover.lines as item}<span style={`color:${item.color}`}>{item.label} · {formatY(item.value)}</span>{/each}
+      {#each hover.lines as item}
+        <span style={`color:${item.color}`}>{item.label} · {formatY(item.value)}</span>
+      {/each}
     </div>
   {/if}
 </div>

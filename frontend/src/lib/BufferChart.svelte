@@ -8,9 +8,9 @@
   let maxBytes = $derived(Math.max(1024, ...history.flatMap(sample => sample.rows.flatMap(row => [row.in, row.out].filter(Number.isFinite)))));
   let scale = $derived(maxBytes > 0 ? 2 ** Math.ceil(Math.log2(maxBytes)) : 1024);
   const fmt = value => !Number.isFinite(value) ? '—' : value > 0 && value < 1024
-    ? `${value.toLocaleString()} B`
+    ? `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} B`
     : `${(value / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} KiB`;
-  const formatBytes = value => value > 0 && value < 1024 ? `${value.toLocaleString()} B`
+  const formatBytes = value => value > 0 && value < 1024 ? `${value.toLocaleString(undefined, { maximumFractionDigits: 1 })} B`
     : `${(value / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} KiB`;
   const count = value => Number.isFinite(value) ? `${value.toLocaleString()} queued network buffers` : 'buffer count unavailable';
 

@@ -23,6 +23,22 @@
     { id: 'fault-tolerance', label: 'Fault tolerance' },
     { id: 'correctness', label: 'Correctness' },
   ];
+  const videoColumns = [
+    { key: 'video', label: 'Video' },
+    { key: 'sent', label: 'Delivered clicks' },
+    { key: 'actual', label: 'Clicks in results' },
+    { key: 'writes', label: 'Aggregate writes' },
+  ];
+  const correctnessColumns = [
+    { key: 'video', label: 'Video' },
+    { key: 'sent', label: 'Acknowledged' },
+    { key: 'late', label: 'Late drops' },
+    { key: 'expected', label: 'Expected' },
+    { key: 'actual', label: 'Actual' },
+    { key: 'writes', label: 'Output rows' },
+    { key: 'status', label: 'Status' },
+    { key: 'convergence_ms', label: 'Convergence' },
+  ];
 
   async function refresh() {
     if (refreshInFlight) return;
@@ -187,7 +203,7 @@
           { label: 'Attempted', color: '#a96565', points: (data.traffic || []).map(sample => ({ x: sample.time, y: sample.attempted })) },
           { label: 'Acknowledged', color: '#47719b', points: (data.traffic || []).map(sample => ({ x: sample.time, y: sample.acked })) },
         ]} /></section>
-        <DataTable title="Clicks per video for the selected minute" rows={data.comparison?.rows || []} />
+        <DataTable title="Clicks per video for the selected minute" rows={data.comparison?.rows || []} columns={videoColumns} />
       </div>
       <section class="card"><h3>Clicks in fired windows</h3><strong class="kpi-value">{fmt(data.fired_clicks)}</strong><p>Across all minutes in the current window task attempts.</p></section>
       <DataTable title="Aggregate writes" rows={data.fake_db?.available ? [{ writes_per_second_60s: data.fake_db.writes_per_second_60s, write_p50_ms: data.fake_db.write_latency_percentiles_ms?.p50, write_p95_ms: data.fake_db.write_latency_percentiles_ms?.p95, write_p99_ms: data.fake_db.write_latency_percentiles_ms?.p99 }] : []} />
@@ -233,7 +249,7 @@
         <MetricCard label="Late clicks dropped" value={fmt(data.fake_db?.late_dropped)} detail="Reported to FakeDB since startup" />
       </section>
       <div class="grid two">
-        <section class="card"><h3>Watermark advancement</h3><LineChart label="Sink watermark advancement in event-time seconds" series={watermarkSeries()} yFormat={value => `${fmt(value, 1)} s`} /><p class="chart-note">Y-axis is event-time seconds advanced since this dashboard tab opened.</p></section>
+        <section class="card"><h3>Watermark advancement</h3><LineChart label="Sink watermark advancement in event-time seconds" series={watermarkSeries()} /><p class="chart-note">Y-axis is event-time seconds advanced since this dashboard tab opened.</p></section>
         <DataTable title="Watermarks by operator and subtask" rows={watermarkRows()} />
       </div>
       <DataTable title="Latest firing received by FakeDB" rows={data.fake_db?.window ? [data.fake_db.window] : []} />
@@ -258,7 +274,7 @@
         <MetricCard label="Duplicate rows" value={fmt((data.comparison?.rows || []).filter(row => row.status === 'Duplicate output').length)} />
         <MetricCard label="Other discrepancies" value={fmt((data.comparison?.rows || []).filter(row => !['Matched', 'Missing output', 'Duplicate output', 'Open', 'Awaiting sink', 'Awaiting deliveries'].includes(row.status)).length)} />
       </section>
-      <DataTable title="Expected and received counts" rows={data.comparison?.rows || []} />
+      <DataTable title="Expected and received counts" rows={data.comparison?.rows || []} columns={correctnessColumns} />
       <p>Expected clicks are acknowledged inputs minus observed late drops. Convergence measures the time from generation of the last input to receipt of a matching result or late-drop report. An event-ID checksum flags differing group membership even when click counts agree.</p>
     {/if}
   {/if}

@@ -26,7 +26,8 @@ TOPIC = "youtube-clicks"
 
 EXECUTION_METRICS = ("numRecordsInPerSecond", "numRecordsOutPerSecond", "busyTimeMsPerSecond",
                      "idleTimeMsPerSecond", "backPressuredTimeMsPerSecond",
-                     "buffers.inputQueueSize", "buffers.outputQueueSize")
+                     "buffers.inputQueueSize", "buffers.outputQueueSize",
+                     "buffers.inputQueueLength", "buffers.outputQueueLength")
 WINDOW_METRICS = ("currentInputWatermark", "currentOutputWatermark", "currentEmitEventTimeLag",
                   "watermarkLag", "activeVideoWindows", "lateAccepted")
 WORKER_METRICS = ("Status.JVM.CPU.Load", "Status.JVM.Memory.Heap.Used", "Status.JVM.Memory.Heap.Max")
@@ -229,6 +230,8 @@ def _flink_snapshot(view):
                         backpressured_ms_per_second=_pick_metric(metrics, "backPressuredTimeMsPerSecond"),
                         input_queue_bytes=_pick_metric(metrics, "buffers.inputQueueSize"),
                         output_queue_bytes=_pick_metric(metrics, "buffers.outputQueueSize"),
+                        input_queue_buffers=_pick_metric(metrics, "buffers.inputQueueLength"),
+                        output_queue_buffers=_pick_metric(metrics, "buffers.outputQueueLength"),
                     )
                 vertex["subtasks"].append(task)
         vertices.append(vertex)
@@ -287,6 +290,7 @@ def _flink_snapshot(view):
         "available": True,
         "cluster": overview,
         "job": job,
+        "plan": plan,
         "vertices": vertices,
         "workers": workers,
         "checkpoints": checkpoints,

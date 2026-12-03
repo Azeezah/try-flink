@@ -3,10 +3,10 @@ const assert = require('node:assert/strict');
 const fixture = require('./test-fixtures/traffic-metrics.json');
 
 async function main() {
-  const {decodeTraffic} = await import('./static/traffic-metrics.mjs');
+  const {decodeTraffic} = await import('./frontend/src/lib/decodeTraffic.js');
   const bytes = Buffer.from(fixture.hex, 'hex');
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  const expected = fixture.samples.map(sample => ({...sample, wall_time: new Date(sample.wall_time * 1000).toISOString()}));
+  const expected = fixture.samples.map(({wall_time, ...sample}) => ({...sample, time: wall_time}));
   assert.deepEqual(decodeTraffic(buffer), expected);
   assert.equal(decodeTraffic(buffer.slice(0, 8)).length, 0);
   assert.throws(() => decodeTraffic(buffer.slice(0, 7)), /Invalid traffic/);

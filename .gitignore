@@ -2,6 +2,9 @@
 .traffic-metrics.bin
 __pycache__/
 flink-jobs/target/
-.click-audit.sqlite
-.click-audit.sqlite-shm
-.click-audit.sqlite-wal
+.click-audit.sqlite*
+.npm-cache/
+node_modules/
+frontend/node_modules/
+frontend/.npm-cache/
+static/app/

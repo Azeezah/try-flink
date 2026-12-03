@@ -4,10 +4,11 @@ import os
 import threading
 import time
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from itertools import chain
 from confluent_kafka import Producer
 
+from window_audit import WindowAudit, event_fingerprint
 from simulation_clock import SimulationClock
 from traffic_metrics import HEADER, pack_sample
 
@@ -57,14 +58,27 @@ def set_expected_rate(value):
         metrics['expected'] = value
 
 
-def on_delivery(error, _message):
+run_id = os.environ.get("SIM_RUN_ID") or str(time.time_ns())
+audit = WindowAudit('.click-audit.sqlite')
+audit.begin(run_id)
+
+
+def on_delivery(error, minute, video, generated_ms, fingerprint):
     record_metric('errors' if error is not None else 'acked')
+    with audit.lock:
+        if error is None:
+            audit.record(run_id, minute, video, 1, 0, 0, generated_ms, fingerprint=fingerprint)
+        remaining[minute] -= 1
+        if remaining[minute] == 0:
+            audit.finish_minute(minute)
 
 
 def poll_deliveries():
     """Keep acknowledgements flowing even while simulation time is paused."""
     while not delivery_stop.is_set():
         producer.poll(0.1)
+        if time.monotonic() - audit.last_flush >= 1:
+            audit.flush()
 
 
 def write_metrics():
@@ -72,12 +86,17 @@ def write_metrics():
     with open(METRICS_FILE, 'wb') as metrics_file:
         metrics_file.write(HEADER)
         metrics_file.flush()
-        while not metrics_stop.wait(1):
+        while True:
+            # Complete the last one-second bucket even for a very short replay.
+            time.sleep(1)
             with metrics_lock:
                 sample = dict(metrics)
                 metrics.update(attempted=0, acked=0, errors=0)
+                finished = metrics_stop.is_set()
             metrics_file.write(pack_sample(sample, time.time()))
             metrics_file.flush()
+            if finished:
+                break
 
 
 def read_control():
@@ -106,6 +125,15 @@ with open(CSV_FILE, 'r') as source_file:
     next(source_reader)
     expected_events_per_second = Counter(row[1] for row in source_reader)
 
+def event_minute(timestamp):
+    return int(timestamp.replace(second=0, microsecond=0, tzinfo=timezone.utc).timestamp()) * 1000
+
+
+remaining = Counter()
+for timestamp, count in expected_events_per_second.items():
+    remaining[event_minute(datetime.fromisoformat(timestamp))] += count
+audit.plan(remaining)
+
 expected_start = min(datetime.fromisoformat(value) for value in expected_events_per_second)
 expected_end = max(datetime.fromisoformat(value) for value in expected_events_per_second)
 expected_prefix = [0]
@@ -129,17 +157,24 @@ with open(CSV_FILE, 'r') as f:
     first_virtual_time = datetime.fromisoformat(first_row[1])
     simulation_clock = SimulationClock(read_control)
     
-    for row in chain((first_row,), reader):
+    for event_id, row in enumerate(chain((first_row,), reader), start=1):
         vid, ts_str = row[0], row[1]
         current_virtual_time = datetime.fromisoformat(ts_str)
         seconds_since_start = (current_virtual_time - first_virtual_time).total_seconds()
         simulation_clock.wait_until(seconds_since_start)
             
         # Emit the event to Kafka
-        payload = json.dumps({"videoid": vid, "timestamp": ts_str}).encode('utf-8')
+        generated_ms = time.time_ns() // 1_000_000
+        minute = event_minute(current_virtual_time)
+        payload = json.dumps({"videoid": vid, "timestamp": ts_str, "run_id": run_id,
+                              "event_id": event_id, "generated_ms": generated_ms}).encode('utf-8')
+        def delivered(error, message, minute=minute, video=vid, stamp=generated_ms,
+                      fingerprint=event_fingerprint(event_id)):
+            on_delivery(error, minute, video, stamp, fingerprint)
+
         while True:
             try:
-                producer.produce(TOPIC, value=payload, on_delivery=on_delivery)
+                producer.produce(TOPIC, value=payload, on_delivery=delivered)
                 break
             except BufferError:
                 # Wait for queue space, then retry this event without dropping it.
@@ -152,6 +187,8 @@ delivery_stop.set()
 delivery_poller.join(timeout=2)
 producer.flush()
 metrics_stop.set()
-metrics_writer.join(timeout=2)
+metrics_writer.join()
+audit.flush()
+audit.db.close()
 print("Stream simulation complete.", flush=True)
 

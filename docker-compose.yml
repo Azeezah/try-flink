@@ -49,12 +49,13 @@ services:
       kafka-init:
         condition: service_completed_successfully
     volumes:
+      - ./window_audit.py:/app/window_audit.py:ro
       - ./fake-db/fake_db.py:/app/fake_db.py:ro
     command: ["python", "-u", "/app/fake_db.py"]
     environment:
       FAKE_DB_WRITE_DELAY_MS: ${FAKE_DB_WRITE_DELAY_MS:-0}
     ports:
-      - "8090:8090"
+      - "127.0.0.1:8090:8090"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2)"]
       interval: 2s
@@ -72,6 +73,7 @@ services:
       start_period: 10s
     ports:
       - "19092:19092"
+      - "127.0.0.1:19644:9644" # Local-only scrape access for the read-only dashboards.
     command:
       - redpanda
       - start
